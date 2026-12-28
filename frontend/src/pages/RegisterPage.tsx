@@ -239,7 +239,7 @@ export function RegisterPage() {
             </div>
 
             {role === 'owner' && (
-              <div className="field-row">
+              <div className="owner-contact-row">
                 <div className="field-group">
                   <label htmlFor="register-secondary-phone">
                     Secondary number (optional)
