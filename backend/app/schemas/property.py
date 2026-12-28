@@ -224,3 +224,13 @@ class PropertyListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class SearchFilterMetadataResponse(BaseModel):
+    """Dynamic filter options derived from active property listings."""
+
+    towns: list[str]
+    districts: list[str]
+    facilities: list[str]
+    min_rent: Decimal | None = None
+    max_rent: Decimal | None = None

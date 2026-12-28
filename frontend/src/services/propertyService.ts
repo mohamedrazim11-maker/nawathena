@@ -6,28 +6,66 @@ import type {
   PropertyImagesResponse,
   PropertyListResponse,
   PropertyUpdatePayload,
+  SearchFilterMetadata,
 } from '../types/property'
 
-function cleanFilterParams(params?: PropertyFilterParams): Record<string, unknown> {
-  if (!params) return {}
-  const cleaned: Record<string, unknown> = {}
-  if (params.accommodation_type) cleaned.accommodation_type = params.accommodation_type
-  if (params.district?.trim()) cleaned.district = params.district.trim()
-  if (params.town?.trim()) cleaned.town = params.town.trim()
-  if (params.available_only) cleaned.available_only = true
-  if (params.min_rent !== undefined) cleaned.min_rent = params.min_rent
-  if (params.max_rent !== undefined) cleaned.max_rent = params.max_rent
-  if (params.q?.trim()) cleaned.q = params.q.trim()
-  if (params.limit !== undefined) cleaned.limit = params.limit
-  if (params.offset !== undefined) cleaned.offset = params.offset
-  return cleaned
+function buildSearchParams(params?: PropertyFilterParams): URLSearchParams {
+  const searchParams = new URLSearchParams()
+  if (!params) return searchParams
+
+  if (Array.isArray(params.accommodation_type)) {
+    for (const accType of params.accommodation_type) {
+      if (accType) searchParams.append('accommodation_type', accType)
+    }
+  } else if (params.accommodation_type) {
+    searchParams.append('accommodation_type', params.accommodation_type)
+  }
+
+  if (params.district?.trim()) searchParams.set('district', params.district.trim())
+  if (params.town?.trim()) searchParams.set('town', params.town.trim())
+  if (params.is_available !== undefined && params.is_available !== null) {
+    searchParams.set('is_available', String(params.is_available))
+  } else if (params.available_only) {
+    searchParams.set('available_only', 'true')
+  }
+  if (params.min_rent !== undefined && !Number.isNaN(params.min_rent)) {
+    searchParams.set('min_rent', String(params.min_rent))
+  }
+  if (params.max_rent !== undefined && !Number.isNaN(params.max_rent)) {
+    searchParams.set('max_rent', String(params.max_rent))
+  }
+  if (params.facilities && params.facilities.length > 0) {
+    for (const facility of params.facilities) {
+      if (facility.trim()) searchParams.append('facilities', facility.trim())
+    }
+  }
+  if (params.q?.trim()) searchParams.set('q', params.q.trim())
+  if (params.sort_by) searchParams.set('sort_by', params.sort_by)
+  if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
+  if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
+  return searchParams
 }
 
 export const propertyService = {
   async listProperties(params?: PropertyFilterParams): Promise<PropertyListResponse> {
     const response = await apiClient.get<PropertyListResponse>('/api/v1/properties', {
-      params: cleanFilterParams(params),
+      params: buildSearchParams(params),
     })
+    return response.data
+  },
+
+  async searchProperties(params?: PropertyFilterParams): Promise<PropertyListResponse> {
+    const response = await apiClient.get<PropertyListResponse>(
+      '/api/v1/search/properties',
+      {
+        params: buildSearchParams(params),
+      },
+    )
+    return response.data
+  },
+
+  async getSearchFilters(): Promise<SearchFilterMetadata> {
+    const response = await apiClient.get<SearchFilterMetadata>('/api/v1/search/filters')
     return response.data
   },
 
@@ -35,7 +73,7 @@ export const propertyService = {
     const response = await apiClient.get<PropertyListResponse>(
       '/api/v1/properties/mine',
       {
-        params: cleanFilterParams(params),
+        params: buildSearchParams(params),
       },
     )
     return response.data

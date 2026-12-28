@@ -8,6 +8,7 @@ from app.schemas.property import (
     PropertyOwnerSummary,
     PropertyResponse,
     PropertyUpdateRequest,
+    SearchFilterMetadataResponse,
 )
 from app.schemas.user import (
     AdminUserCreateRequest,
@@ -28,6 +29,7 @@ __all__ = [
     "PropertyOwnerSummary",
     "PropertyResponse",
     "PropertyUpdateRequest",
+    "SearchFilterMetadataResponse",
     "TokenResponse",
     "UserLoginRequest",
     "UserRegisterRequest",

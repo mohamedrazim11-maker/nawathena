@@ -1,14 +1,18 @@
+from collections.abc import Sequence
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import HTTPException, status
 from geoalchemy2.elements import WKTElement
-from sqlalchemy import func, or_, select
+from sqlalchemy import column, exists, func, literal, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.models.property import AccommodationType, Property, PropertyStatus
 from app.models.user import User, UserRole
 from app.schemas.property import PropertyCreateRequest, PropertyUpdateRequest
+
+SortOption = Literal["newest", "rent_asc", "rent_desc"]
 
 
 def _make_point(longitude: float, latitude: float) -> WKTElement:
@@ -51,22 +55,48 @@ def get_property_or_404(db: Session, property_id: int) -> Property:
     return prop
 
 
+def _normalize_facility_filters(facilities: Sequence[str] | None) -> list[str]:
+    if not facilities:
+        return []
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for raw in facilities:
+        for part in raw.split(","):
+            cleaned = " ".join(part.strip().split())
+            if cleaned:
+                lower = cleaned.lower()
+                if lower not in seen:
+                    seen.add(lower)
+                    normalized.append(cleaned)
+    return normalized
+
+
 def list_properties(
     db: Session,
     *,
     accommodation_type: AccommodationType | None = None,
+    accommodation_types: Sequence[AccommodationType] | None = None,
     district: str | None = None,
     town: str | None = None,
     available_only: bool = False,
+    is_available: bool | None = None,
     min_rent: Decimal | None = None,
     max_rent: Decimal | None = None,
+    facilities: Sequence[str] | None = None,
     query_text: str | None = None,
+    sort_by: SortOption = "newest",
     owner_id: int | None = None,
     include_non_public_statuses: bool = False,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[Property], int]:
     """Return filtered property listings and total matching count."""
+    if min_rent is not None and max_rent is not None and min_rent > max_rent:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Minimum rent cannot exceed maximum rent.",
+        )
+
     filters = []
     if not include_non_public_statuses:
         filters.append(
@@ -74,18 +104,42 @@ def list_properties(
         )
     if owner_id is not None:
         filters.append(Property.owner_id == owner_id)
-    if accommodation_type is not None:
-        filters.append(Property.accommodation_type == accommodation_type)
-    if district:
+
+    type_values = list(accommodation_types) if accommodation_types else []
+    if accommodation_type is not None and accommodation_type not in type_values:
+        type_values.append(accommodation_type)
+    if len(type_values) == 1:
+        filters.append(Property.accommodation_type == type_values[0])
+    elif len(type_values) > 1:
+        filters.append(Property.accommodation_type.in_(type_values))
+
+    if district and district.strip():
         filters.append(Property.district.ilike(f"%{district.strip()}%"))
-    if town:
+    if town and town.strip():
         filters.append(Property.town.ilike(f"%{town.strip()}%"))
-    if available_only:
+
+    if is_available is not None:
+        filters.append(Property.is_available.is_(is_available))
+    elif available_only:
         filters.append(Property.is_available.is_(True))
+
     if min_rent is not None:
         filters.append(Property.monthly_rent >= min_rent)
     if max_rent is not None:
         filters.append(Property.monthly_rent <= max_rent)
+
+    for facility in _normalize_facility_filters(facilities):
+        facility_table = func.jsonb_array_elements_text(Property.facilities).alias(
+            "facility_item"
+        )
+        filters.append(
+            exists(
+                select(literal(1))
+                .select_from(facility_table)
+                .where(func.lower(column("facility_item")) == facility.lower())
+            )
+        )
+
     if query_text and query_text.strip():
         pattern = f"%{query_text.strip()}%"
         filters.append(
@@ -101,16 +155,75 @@ def list_properties(
     total_stmt = select(func.count(Property.id)).where(*filters)
     total = int(db.execute(total_stmt).scalar_one())
 
+    if sort_by == "rent_asc":
+        order_clauses = (Property.monthly_rent.asc(), Property.id.desc())
+    elif sort_by == "rent_desc":
+        order_clauses = (Property.monthly_rent.desc(), Property.id.desc())
+    else:
+        order_clauses = (Property.created_at.desc(), Property.id.desc())
+
     items_stmt = (
         select(Property)
         .options(selectinload(Property.owner), selectinload(Property.images))
         .where(*filters)
-        .order_by(Property.created_at.desc(), Property.id.desc())
+        .order_by(*order_clauses)
         .limit(limit)
         .offset(offset)
     )
     items = list(db.execute(items_stmt).scalars().all())
     return items, total
+
+
+def get_search_filter_metadata(db: Session) -> dict:
+    """Collect distinct towns, districts, facilities, and rent bounds for public listings."""
+    public_filter = Property.status.in_(
+        [PropertyStatus.APPROVED, PropertyStatus.PENDING]
+    )
+
+    towns = list(
+        db.execute(
+            select(Property.town)
+            .where(public_filter)
+            .distinct()
+            .order_by(Property.town.asc())
+        )
+        .scalars()
+        .all()
+    )
+    districts = list(
+        db.execute(
+            select(Property.district)
+            .where(public_filter)
+            .distinct()
+            .order_by(Property.district.asc())
+        )
+        .scalars()
+        .all()
+    )
+
+    facility_rows = (
+        db.execute(select(Property.facilities).where(public_filter)).scalars().all()
+    )
+    facilities_map: dict[str, str] = {}
+    for row in facility_rows:
+        for item in row or []:
+            cleaned = " ".join(str(item).strip().split())
+            if cleaned and cleaned.lower() not in facilities_map:
+                facilities_map[cleaned.lower()] = cleaned
+
+    min_rent, max_rent = db.execute(
+        select(func.min(Property.monthly_rent), func.max(Property.monthly_rent)).where(
+            public_filter
+        )
+    ).one()
+
+    return {
+        "towns": towns,
+        "districts": districts,
+        "facilities": sorted(facilities_map.values(), key=str.lower),
+        "min_rent": min_rent,
+        "max_rent": max_rent,
+    }
 
 
 def create_property(

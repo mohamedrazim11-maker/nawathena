@@ -139,9 +139,17 @@ export function PropertyDetailPage() {
     <main className="catalog-page">
       <div className="container catalog-stack">
         <div className="detail-nav-row">
-          <Link to="/properties" className="back-link">
-            <ArrowLeft size={16} /> Back to all properties
-          </Link>
+          <div className="detail-nav-links">
+            <Link to="/properties" className="back-link">
+              <ArrowLeft size={16} /> Back to all properties
+            </Link>
+            <Link
+              to={`/properties?town=${encodeURIComponent(property.town)}`}
+              className="back-link"
+            >
+              More in {property.town}
+            </Link>
+          </div>
           {isOwner && (
             <div className="detail-owner-actions">
               <button

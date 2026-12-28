@@ -156,16 +156,29 @@ export interface PropertyCreatePayload {
 
 export type PropertyUpdatePayload = Partial<PropertyCreatePayload>
 
+export type SearchSortOption = 'newest' | 'rent_asc' | 'rent_desc'
+
 export interface PropertyFilterParams {
-  accommodation_type?: AccommodationType | ''
+  accommodation_type?: AccommodationType | AccommodationType[] | ''
   district?: string
   town?: string
   available_only?: boolean
+  is_available?: boolean | null
   min_rent?: number
   max_rent?: number
+  facilities?: string[]
   q?: string
+  sort_by?: SearchSortOption
   limit?: number
   offset?: number
+}
+
+export interface SearchFilterMetadata {
+  towns: string[]
+  districts: string[]
+  facilities: string[]
+  min_rent: string | number | null
+  max_rent: string | number | null
 }
 
 export const ACCOMMODATION_TYPE_OPTIONS: Array<{
