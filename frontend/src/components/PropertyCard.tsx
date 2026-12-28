@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Building2,
   CheckCircle2,
   MapPin,
   Pencil,
@@ -36,9 +37,24 @@ export function PropertyCard({
     0,
     property.facilities.length - visibleFacilities.length,
   )
+  const coverImage =
+    property.images.find((img) => img.is_primary) || property.images[0]
 
   return (
     <article className="property-card">
+      <Link to={`/properties/${property.id}`} className="property-card-media">
+        {coverImage ? (
+          <img src={coverImage.image_url} alt={property.title} loading="lazy" />
+        ) : (
+          <div className="property-card-placeholder" aria-hidden="true">
+            <Building2 size={28} />
+          </div>
+        )}
+        {property.images.length > 1 && (
+          <span className="photo-count-pill">{property.images.length} photos</span>
+        )}
+      </Link>
+
       <div className="property-card-top">
         <span className="type-badge">
           {ACCOMMODATION_TYPE_LABELS[property.accommodation_type]}

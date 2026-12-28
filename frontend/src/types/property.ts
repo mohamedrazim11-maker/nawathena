@@ -27,6 +27,87 @@ export interface PropertyImage {
   display_order: number
 }
 
+export interface PropertyImagesResponse {
+  property_id: number
+  images: PropertyImage[]
+}
+
+export const MAX_IMAGE_SIZE_MB = 5
+export const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_MB * 1024 * 1024
+export const MAX_IMAGES_PER_PROPERTY = 10
+export const ALLOWED_IMAGE_MIME_TYPES = [
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+] as const
+export const ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'] as const
+
+export interface ImageValidationResult {
+  validFiles: File[]
+  errors: string[]
+}
+
+export function validateImageFiles(
+  files: File[],
+  existingCount = 0,
+): ImageValidationResult {
+  const validFiles: File[] = []
+  const errors: string[] = []
+
+  const remainingSlots = Math.max(0, MAX_IMAGES_PER_PROPERTY - existingCount)
+  if (files.length > remainingSlots) {
+    errors.push(
+      `You can add at most ${remainingSlots} more photo${remainingSlots === 1 ? '' : 's'} (limit ${MAX_IMAGES_PER_PROPERTY} per listing).`,
+    )
+  }
+
+  for (const file of files) {
+    if (validFiles.length >= remainingSlots) {
+      break
+    }
+
+    const lowerName = file.name.toLowerCase()
+    const hasValidExtension = ALLOWED_IMAGE_EXTENSIONS.some((ext) =>
+      lowerName.endsWith(ext),
+    )
+    const hasValidMime =
+      !file.type ||
+      ALLOWED_IMAGE_MIME_TYPES.includes(
+        file.type.toLowerCase() as (typeof ALLOWED_IMAGE_MIME_TYPES)[number],
+      )
+
+    if (!hasValidExtension || !hasValidMime) {
+      errors.push(
+        `"${file.name}" is not a supported image (allowed: JPG, JPEG, PNG, WEBP).`,
+      )
+      continue
+    }
+
+    if (file.size === 0) {
+      errors.push(`"${file.name}" is empty.`)
+      continue
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      errors.push(
+        `"${file.name}" exceeds the ${MAX_IMAGE_SIZE_MB} MB file size limit.`,
+      )
+      continue
+    }
+
+    validFiles.push(file)
+  }
+
+  return { validFiles, errors }
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
 export interface Property {
   id: number
   owner_id: number

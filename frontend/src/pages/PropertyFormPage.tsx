@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, ArrowLeft, Plus, Save, X } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { PropertyImageManager } from '../components/PropertyImageManager'
+import type { QueuedImageItem } from '../components/PropertyImageManager'
 import { useAuth } from '../context/authContextValue'
 import { extractApiErrorMessage } from '../services/api'
 import { propertyService } from '../services/propertyService'
@@ -10,7 +12,11 @@ import {
   COMMON_FACILITIES,
   SRI_LANKA_DISTRICT_COORDS,
 } from '../types/property'
-import type { AccommodationType, PropertyCreatePayload } from '../types/property'
+import type {
+  AccommodationType,
+  PropertyCreatePayload,
+  PropertyImage,
+} from '../types/property'
 
 export function PropertyFormPage() {
   const { id } = useParams<{ id: string }>()
@@ -38,6 +44,8 @@ export function PropertyFormPage() {
   const [facilities, setFacilities] = useState<string[]>(['Wi-Fi'])
   const [customFacility, setCustomFacility] = useState('')
   const [description, setDescription] = useState('')
+  const [existingImages, setExistingImages] = useState<PropertyImage[]>([])
+  const [queuedImages, setQueuedImages] = useState<QueuedImageItem[]>([])
 
   useEffect(() => {
     if (!id) return
@@ -70,6 +78,7 @@ export function PropertyFormPage() {
         setIsAvailable(prop.is_available)
         setFacilities(prop.facilities)
         setDescription(prop.description || '')
+        setExistingImages(prop.images)
       })
       .catch((err) => {
         if (active) {
@@ -159,6 +168,18 @@ export function PropertyFormPage() {
         isEditMode && id
           ? await propertyService.updateProperty(id, payload)
           : await propertyService.createProperty(payload)
+
+      if (queuedImages.length > 0) {
+        await propertyService.uploadPropertyImages(
+          saved.id,
+          queuedImages.map((item) => item.file),
+        )
+        for (const item of queuedImages) {
+          URL.revokeObjectURL(item.previewUrl)
+        }
+        setQueuedImages([])
+      }
+
       navigate(`/properties/${saved.id}`, { replace: true })
     } catch (err) {
       setSubmitError(
@@ -447,6 +468,14 @@ export function PropertyFormPage() {
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
+
+            <PropertyImageManager
+              propertyId={isEditMode && id ? Number(id) : undefined}
+              existingImages={existingImages}
+              queuedImages={queuedImages}
+              onExistingImagesChange={setExistingImages}
+              onQueuedImagesChange={setQueuedImages}
+            />
 
             <label className="checkbox-inline availability-switch">
               <input

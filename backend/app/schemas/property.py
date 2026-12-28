@@ -49,6 +49,19 @@ class PropertyImageResponse(BaseModel):
     display_order: int
 
 
+class PropertyImageReorderRequest(BaseModel):
+    """Payload specifying the desired ordered list of image IDs."""
+
+    image_ids: list[int] = Field(..., min_length=1)
+
+
+class PropertyImagesResponse(BaseModel):
+    """Collection of images belonging to a property listing."""
+
+    property_id: int
+    images: list[PropertyImageResponse]
+
+
 class PropertyBase(BaseModel):
     """Shared validated fields for creating a property listing."""
 

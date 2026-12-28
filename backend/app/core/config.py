@@ -38,6 +38,27 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
+    CLOUDINARY_CLOUD_NAME: str = ""
+    CLOUDINARY_API_KEY: str = ""
+    CLOUDINARY_API_SECRET: str = ""
+    CLOUDINARY_UPLOAD_FOLDER: str = "nawathena/properties"
+    MAX_IMAGE_SIZE_MB: int = 5
+    MAX_IMAGES_PER_PROPERTY: int = 10
+
+    @property
+    def cloudinary_configured(self) -> bool:
+        """Return True when required Cloudinary credentials are configured."""
+        return bool(
+            self.CLOUDINARY_CLOUD_NAME.strip()
+            and self.CLOUDINARY_API_KEY.strip()
+            and self.CLOUDINARY_API_SECRET.strip()
+        )
+
+    @property
+    def max_image_size_bytes(self) -> int:
+        """Maximum allowed upload size per image in bytes."""
+        return self.MAX_IMAGE_SIZE_MB * 1024 * 1024
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""

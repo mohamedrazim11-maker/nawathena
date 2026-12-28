@@ -27,6 +27,7 @@ export function PropertyDetailPage() {
   const navigate = useNavigate()
 
   const [property, setProperty] = useState<Property | null>(null)
+  const [selectedImageId, setSelectedImageId] = useState<number | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)
@@ -41,6 +42,8 @@ export function PropertyDetailPage() {
         if (active) {
           setError(null)
           setProperty(data)
+          const cover = data.images.find((img) => img.is_primary) || data.images[0]
+          setSelectedImageId(cover ? cover.id : null)
         }
       })
       .catch((err) => {
@@ -127,6 +130,11 @@ export function PropertyDetailPage() {
     return null
   }
 
+  const activeImage =
+    property.images.find((img) => img.id === selectedImageId) ||
+    property.images.find((img) => img.is_primary) ||
+    property.images[0]
+
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
@@ -175,6 +183,36 @@ export function PropertyDetailPage() {
             <AlertCircle size={18} />
             <span>{error}</span>
           </div>
+        )}
+
+        {property.images.length > 0 && activeImage && (
+          <section className="gallery-card" aria-label="Property gallery">
+            <div className="gallery-main">
+              <img src={activeImage.image_url} alt={property.title} />
+              <span className="photo-count-pill">
+                {property.images.findIndex((img) => img.id === activeImage.id) + 1} /{' '}
+                {property.images.length}
+              </span>
+            </div>
+            {property.images.length > 1 && (
+              <div className="gallery-thumbs">
+                {property.images.map((image, index) => (
+                  <button
+                    key={image.id}
+                    type="button"
+                    className={`gallery-thumb ${image.id === activeImage.id ? 'is-active' : ''}`}
+                    onClick={() => setSelectedImageId(image.id)}
+                    aria-label={`View photo ${index + 1}`}
+                  >
+                    <img
+                      src={image.image_url}
+                      alt={`${property.title} thumbnail ${index + 1}`}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
         )}
 
         <section className="detail-hero-card">

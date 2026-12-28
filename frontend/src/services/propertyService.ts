@@ -3,6 +3,7 @@ import type {
   Property,
   PropertyCreatePayload,
   PropertyFilterParams,
+  PropertyImagesResponse,
   PropertyListResponse,
   PropertyUpdatePayload,
 } from '../types/property'
@@ -74,5 +75,57 @@ export const propertyService = {
 
   async deleteProperty(propertyId: number | string): Promise<void> {
     await apiClient.delete(`/api/v1/properties/${propertyId}`)
+  },
+
+  async uploadPropertyImages(
+    propertyId: number | string,
+    files: File[],
+  ): Promise<PropertyImagesResponse> {
+    const formData = new FormData()
+    for (const file of files) {
+      formData.append('files', file)
+    }
+    const response = await apiClient.post<PropertyImagesResponse>(
+      `/api/v1/properties/${propertyId}/images`,
+      formData,
+      {
+        headers: {
+          'Content-Type': undefined,
+        },
+        timeout: 60000,
+      },
+    )
+    return response.data
+  },
+
+  async setPrimaryPropertyImage(
+    propertyId: number | string,
+    imageId: number,
+  ): Promise<PropertyImagesResponse> {
+    const response = await apiClient.patch<PropertyImagesResponse>(
+      `/api/v1/properties/${propertyId}/images/${imageId}/primary`,
+    )
+    return response.data
+  },
+
+  async reorderPropertyImages(
+    propertyId: number | string,
+    imageIds: number[],
+  ): Promise<PropertyImagesResponse> {
+    const response = await apiClient.put<PropertyImagesResponse>(
+      `/api/v1/properties/${propertyId}/images/reorder`,
+      { image_ids: imageIds },
+    )
+    return response.data
+  },
+
+  async deletePropertyImage(
+    propertyId: number | string,
+    imageId: number,
+  ): Promise<PropertyImagesResponse> {
+    const response = await apiClient.delete<PropertyImagesResponse>(
+      `/api/v1/properties/${propertyId}/images/${imageId}`,
+    )
+    return response.data
   },
 }

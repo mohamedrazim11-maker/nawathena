@@ -5,6 +5,7 @@ from geoalchemy2.elements import WKTElement
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import settings
 from app.models.property import AccommodationType, Property, PropertyStatus
 from app.models.user import User, UserRole
 from app.schemas.property import PropertyCreateRequest, PropertyUpdateRequest
@@ -15,7 +16,8 @@ def _make_point(longitude: float, latitude: float) -> WKTElement:
     return WKTElement(f"POINT({longitude} {latitude})", srid=4326)
 
 
-def _ensure_owner_role(user: User) -> None:
+def ensure_owner_role(user: User) -> None:
+    """Ensure the authenticated user has the property owner role."""
     if user.role != UserRole.OWNER:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -23,8 +25,9 @@ def _ensure_owner_role(user: User) -> None:
         )
 
 
-def _ensure_property_ownership(prop: Property, owner: User) -> None:
-    _ensure_owner_role(owner)
+def ensure_property_ownership(prop: Property, owner: User) -> None:
+    """Ensure the authenticated property owner owns the target property."""
+    ensure_owner_role(owner)
     if prop.owner_id != owner.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -116,7 +119,7 @@ def create_property(
     payload: PropertyCreateRequest,
 ) -> Property:
     """Create a new property listing owned by the authenticated property owner."""
-    _ensure_owner_role(owner)
+    ensure_owner_role(owner)
 
     prop = Property(
         owner_id=owner.id,
@@ -149,7 +152,7 @@ def update_property(
 ) -> Property:
     """Update an existing property listing if owned by the authenticated owner."""
     prop = get_property_or_404(db, property_id)
-    _ensure_property_ownership(prop, owner)
+    ensure_property_ownership(prop, owner)
 
     update_data = payload.model_dump(exclude_unset=True)
     for field_name, value in update_data.items():
@@ -171,7 +174,7 @@ def set_property_availability(
 ) -> Property:
     """Toggle or set the availability flag for an owner's property listing."""
     prop = get_property_or_404(db, property_id)
-    _ensure_property_ownership(prop, owner)
+    ensure_property_ownership(prop, owner)
     prop.is_available = is_available
     db.add(prop)
     db.commit()
@@ -185,6 +188,23 @@ def delete_property(
 ) -> None:
     """Delete a property listing if owned by the authenticated property owner."""
     prop = get_property_or_404(db, property_id)
-    _ensure_property_ownership(prop, owner)
+    ensure_property_ownership(prop, owner)
+    public_ids = [img.public_id for img in prop.images if img.public_id]
     db.delete(prop)
     db.commit()
+
+    if public_ids and settings.cloudinary_configured:
+        import cloudinary
+        import cloudinary.uploader
+
+        cloudinary.config(
+            cloud_name=settings.CLOUDINARY_CLOUD_NAME.strip(),
+            api_key=settings.CLOUDINARY_API_KEY.strip(),
+            api_secret=settings.CLOUDINARY_API_SECRET.strip(),
+            secure=True,
+        )
+        for pid in public_ids:
+            try:
+                cloudinary.uploader.destroy(pid, resource_type="image", invalidate=True)
+            except Exception:
+                pass
