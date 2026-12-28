@@ -1,3 +1,5 @@
+import type { Landmark } from './location'
+
 export type AccommodationType =
   | 'student_boarding'
   | 'working_boarding'
@@ -129,6 +131,7 @@ export interface Property {
   updated_at: string
   owner: PropertyOwnerSummary | null
   images: PropertyImage[]
+  straight_line_distance_km?: number | null
 }
 
 export interface PropertyListResponse {
@@ -136,6 +139,8 @@ export interface PropertyListResponse {
   total: number
   limit: number
   offset: number
+  search_center?: Landmark | null
+  radius_km?: number | null
 }
 
 export interface PropertyCreatePayload {
@@ -156,7 +161,7 @@ export interface PropertyCreatePayload {
 
 export type PropertyUpdatePayload = Partial<PropertyCreatePayload>
 
-export type SearchSortOption = 'newest' | 'rent_asc' | 'rent_desc'
+export type SearchSortOption = 'newest' | 'rent_asc' | 'rent_desc' | 'distance'
 
 export interface PropertyFilterParams {
   accommodation_type?: AccommodationType | AccommodationType[] | ''
@@ -168,6 +173,10 @@ export interface PropertyFilterParams {
   max_rent?: number
   facilities?: string[]
   q?: string
+  landmark_id?: number | null
+  near_lat?: number | null
+  near_lng?: number | null
+  radius_km?: number | null
   sort_by?: SearchSortOption
   limit?: number
   offset?: number

@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Compass,
   Mail,
   MapPin,
+  Navigation,
   Pencil,
   Phone,
+  Route,
   ToggleLeft,
   ToggleRight,
   Trash2,
@@ -15,9 +18,17 @@ import {
   XCircle,
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { PropertyMap } from '../components/PropertyMap'
 import { useAuth } from '../context/authContextValue'
 import { extractApiErrorMessage } from '../services/api'
+import { locationService } from '../services/locationService'
 import { propertyService } from '../services/propertyService'
+import { LANDMARK_CATEGORY_LABELS, LANDMARK_CATEGORY_OPTIONS } from '../types/location'
+import type {
+  DistanceComparison,
+  Landmark,
+  LandmarkCategory,
+} from '../types/location'
 import { ACCOMMODATION_TYPE_LABELS, formatLkr } from '../types/property'
 import type { Property } from '../types/property'
 
@@ -31,6 +42,14 @@ export function PropertyDetailPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)
+
+  const [landmarks, setLandmarks] = useState<Landmark[]>([])
+  const [landmarkCategory, setLandmarkCategory] = useState<LandmarkCategory | ''>('')
+  const [selectedLandmarkId, setSelectedLandmarkId] = useState<string>('')
+  const [routeProfile, setRouteProfile] = useState<'driving' | 'walking'>('driving')
+  const [distanceComparison, setDistanceComparison] =
+    useState<DistanceComparison | null>(null)
+  const [isLoadingDistance, setIsLoadingDistance] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -57,10 +76,62 @@ export function PropertyDetailPage() {
         }
       })
 
+    locationService
+      .listLandmarks()
+      .then((res) => {
+        if (active) setLandmarks(res.items)
+      })
+      .catch(() => {
+        // Non-fatal; landmarks dropdown stays empty if unavailable.
+      })
+
     return () => {
       active = false
     }
   }, [id])
+
+  const filteredLandmarks = useMemo(
+    () =>
+      landmarkCategory
+        ? landmarks.filter((item) => item.category === landmarkCategory)
+        : landmarks,
+    [landmarks, landmarkCategory],
+  )
+
+  const selectedLandmark = useMemo(
+    () =>
+      landmarks.find((item) => String(item.id) === selectedLandmarkId) || null,
+    [landmarks, selectedLandmarkId],
+  )
+
+  useEffect(() => {
+    if (!property || !selectedLandmark) {
+      return
+    }
+    let active = true
+
+    locationService
+      .compareDistances({
+        origin_lat: selectedLandmark.latitude,
+        origin_lon: selectedLandmark.longitude,
+        dest_lat: property.latitude,
+        dest_lon: property.longitude,
+        profile: routeProfile,
+      })
+      .then((comparison) => {
+        if (active) setDistanceComparison(comparison)
+      })
+      .catch(() => {
+        if (active) setDistanceComparison(null)
+      })
+      .finally(() => {
+        if (active) setIsLoadingDistance(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [property, selectedLandmark, routeProfile])
 
   const isOwner = Boolean(
     user && property && user.role === 'owner' && user.id === property.owner_id,
@@ -344,6 +415,118 @@ export function PropertyDetailPage() {
             </dl>
           </section>
         </div>
+
+        <section className="panel-card map-comparison-section">
+          <div className="panel-header">
+            <h2>
+              <Navigation size={19} /> Map Location &amp; Landmark Distance
+            </h2>
+          </div>
+
+          <div className="landmark-check-controls">
+            <select
+              aria-label="Landmark category"
+              value={landmarkCategory}
+              onChange={(e) => {
+                setLandmarkCategory(e.target.value as LandmarkCategory | '')
+                setSelectedLandmarkId('')
+                setDistanceComparison(null)
+              }}
+            >
+              <option value="">All landmark types</option>
+              {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Select landmark to measure distance"
+              value={selectedLandmarkId}
+              onChange={(e) => {
+                const val = e.target.value
+                setSelectedLandmarkId(val)
+                if (val) {
+                  setIsLoadingDistance(true)
+                } else {
+                  setDistanceComparison(null)
+                }
+              }}
+            >
+              <option value="">
+                Select a university, hospital, workplace, station, or bus terminal...
+              </option>
+              {filteredLandmarks.map((lm) => (
+                <option key={lm.id} value={lm.id}>
+                  {lm.name} ({LANDMARK_CATEGORY_LABELS[lm.category]} · {lm.district})
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Travel mode"
+              value={routeProfile}
+              onChange={(e) => {
+                setRouteProfile(e.target.value as 'driving' | 'walking')
+                if (selectedLandmarkId) setIsLoadingDistance(true)
+              }}
+            >
+              <option value="driving">Driving route</option>
+              <option value="walking">Walking route</option>
+            </select>
+          </div>
+
+          {isLoadingDistance && (
+            <p className="panel-hint">Calculating PostGIS &amp; OpenStreetMap distances...</p>
+          )}
+
+          {distanceComparison && selectedLandmark && (
+            <div className="distance-comparison-grid">
+              <div className="distance-card distance-card--straight">
+                <div className="distance-card-title">
+                  <Compass size={17} />
+                  <span>Straight-Line Distance</span>
+                </div>
+                <strong>
+                  {distanceComparison.straight_line_distance_km.toFixed(2)} km
+                </strong>
+                <small>
+                  Direct geodesic distance ({distanceComparison.straight_line_method}).
+                  Shown as dashed orange line.
+                </small>
+              </div>
+
+              <div className="distance-card distance-card--route">
+                <div className="distance-card-title">
+                  <Route size={17} />
+                  <span>Actual Route Distance ({distanceComparison.profile})</span>
+                </div>
+                <strong>
+                  {distanceComparison.route_available &&
+                  distanceComparison.route_distance_km !== null
+                    ? `${distanceComparison.route_distance_km.toFixed(2)} km`
+                    : 'Unavailable'}
+                </strong>
+                <small>
+                  {distanceComparison.route_available &&
+                  distanceComparison.route_duration_minutes !== null
+                    ? `Estimated ${distanceComparison.route_duration_minutes} min via OpenStreetMap roads. Shown as solid teal line.`
+                    : distanceComparison.message ||
+                      'Road route could not be fetched right now.'}
+                </small>
+              </div>
+            </div>
+          )}
+
+          <PropertyMap
+            properties={[property]}
+            landmark={selectedLandmark}
+            selectedPropertyId={property.id}
+            distanceComparison={distanceComparison}
+            height={360}
+          />
+        </section>
       </div>
     </main>
   )

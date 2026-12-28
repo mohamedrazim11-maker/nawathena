@@ -14,6 +14,8 @@ class LandmarkCategory(str, enum.Enum):
     SCHOOL = "school"
     HOSPITAL = "hospital"
     WORKPLACE = "workplace"
+    RAILWAY_STATION = "railway_station"
+    BUS_TERMINAL = "bus_terminal"
     TRANSPORT_HUB = "transport_hub"
     OTHER = "other"
 

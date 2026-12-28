@@ -12,6 +12,15 @@ from app.services.image_service import (
     set_primary_property_image,
     upload_property_images,
 )
+from app.services.location_service import (
+    ALLOWED_RADIUS_KM,
+    compute_distance_comparison,
+    create_landmark,
+    ensure_default_landmarks,
+    get_landmark_or_404,
+    list_landmarks,
+    validate_radius_km,
+)
 from app.services.property_service import (
     create_property,
     delete_property,
@@ -44,4 +53,11 @@ __all__ = [
     "reorder_property_images",
     "set_primary_property_image",
     "upload_property_images",
+    "ALLOWED_RADIUS_KM",
+    "compute_distance_comparison",
+    "create_landmark",
+    "ensure_default_landmarks",
+    "get_landmark_or_404",
+    "list_landmarks",
+    "validate_radius_km",
 ]

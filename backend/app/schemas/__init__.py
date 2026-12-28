@@ -1,3 +1,9 @@
+from app.schemas.landmark import (
+    DistanceComparisonResponse,
+    LandmarkCreateRequest,
+    LandmarkListResponse,
+    LandmarkResponse,
+)
 from app.schemas.property import (
     PropertyAvailabilityUpdateRequest,
     PropertyCreateRequest,
@@ -20,6 +26,10 @@ from app.schemas.user import (
 
 __all__ = [
     "AdminUserCreateRequest",
+    "DistanceComparisonResponse",
+    "LandmarkCreateRequest",
+    "LandmarkListResponse",
+    "LandmarkResponse",
     "PropertyAvailabilityUpdateRequest",
     "PropertyCreateRequest",
     "PropertyImageReorderRequest",

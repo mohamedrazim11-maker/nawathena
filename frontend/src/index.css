@@ -1699,3 +1699,230 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* Leaflet Maps, Landmark Proximity Search & Distance Comparison */
+.header-cta-group {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.landmark-search-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.9fr) minmax(240px, 1.4fr) auto;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--surface-subtle);
+  align-items: end;
+}
+
+.radius-pills {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.radius-pill {
+  height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.radius-pill.is-selected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.radius-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.property-card-distance {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: var(--amber);
+}
+
+.map-showcase-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.map-helper-note {
+  margin: 0;
+}
+
+.leaflet-map-frame {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-subtle);
+}
+
+.leaflet-map-canvas {
+  width: 100%;
+  z-index: 1;
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 9px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.map-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.legend-dot--property {
+  background: var(--primary);
+}
+
+.legend-dot--landmark {
+  background: var(--purple);
+}
+
+.legend-line {
+  width: 18px;
+  height: 0;
+  display: inline-block;
+}
+
+.legend-line--straight {
+  border-top: 3px dashed var(--amber);
+}
+
+.legend-line--route {
+  border-top: 3px solid var(--primary);
+}
+
+.map-pin span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.35);
+}
+
+.map-pin--property span {
+  background: var(--primary);
+}
+
+.map-pin--selected span {
+  background: var(--amber);
+}
+
+.map-pin--landmark span {
+  background: var(--purple);
+}
+
+.map-popup {
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  display: grid;
+  gap: 3px;
+}
+
+.map-comparison-section {
+  display: grid;
+  gap: 14px;
+}
+
+.landmark-check-controls {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.9fr) minmax(240px, 1.6fr) minmax(150px, 0.7fr);
+  gap: 10px;
+}
+
+.landmark-check-controls select {
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.distance-comparison-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.distance-card {
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 4px;
+}
+
+.distance-card--straight {
+  background: var(--amber-soft);
+  border-color: #fcd34d;
+}
+
+.distance-card--route {
+  background: var(--primary-soft);
+  border-color: #99f6e4;
+}
+
+.distance-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.distance-card strong {
+  font-size: 1.35rem;
+}
+
+.distance-card small {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 960px) {
+  .landmark-search-row,
+  .landmark-check-controls,
+  .distance-comparison-grid {
+    grid-template-columns: 1fr;
+  }
+}

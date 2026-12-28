@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
+  Compass,
   MapPin,
   Pencil,
   ToggleLeft,
@@ -91,6 +92,17 @@ export function PropertyCard({
           {property.town}, {property.district}
         </span>
       </p>
+
+      {property.straight_line_distance_km !== undefined &&
+        property.straight_line_distance_km !== null && (
+          <p className="property-card-distance">
+            <Compass size={14} aria-hidden="true" />
+            <span>
+              <strong>{property.straight_line_distance_km.toFixed(2)} km</strong>{' '}
+              straight-line from landmark
+            </span>
+          </p>
+        )}
 
       {property.description && (
         <p className="property-card-desc">{property.description}</p>

@@ -40,6 +40,18 @@ function buildSearchParams(params?: PropertyFilterParams): URLSearchParams {
     }
   }
   if (params.q?.trim()) searchParams.set('q', params.q.trim())
+  if (params.landmark_id !== undefined && params.landmark_id !== null) {
+    searchParams.set('landmark_id', String(params.landmark_id))
+  }
+  if (params.near_lat !== undefined && params.near_lat !== null) {
+    searchParams.set('near_lat', String(params.near_lat))
+  }
+  if (params.near_lng !== undefined && params.near_lng !== null) {
+    searchParams.set('near_lng', String(params.near_lng))
+  }
+  if (params.radius_km !== undefined && params.radius_km !== null) {
+    searchParams.set('radius_km', String(params.radius_km))
+  }
   if (params.sort_by) searchParams.set('sort_by', params.sort_by)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))

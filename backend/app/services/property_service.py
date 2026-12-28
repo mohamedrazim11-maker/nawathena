@@ -3,16 +3,19 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import HTTPException, status
+from geoalchemy2 import Geography
 from geoalchemy2.elements import WKTElement
-from sqlalchemy import column, exists, func, literal, or_, select
+from geoalchemy2.functions import ST_DWithin, ST_Distance, ST_MakePoint, ST_SetSRID
+from sqlalchemy import cast, column, exists, func, literal, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.models.property import AccommodationType, Property, PropertyStatus
 from app.models.user import User, UserRole
 from app.schemas.property import PropertyCreateRequest, PropertyUpdateRequest
+from app.services.location_service import validate_radius_km
 
-SortOption = Literal["newest", "rent_asc", "rent_desc"]
+SortOption = Literal["newest", "rent_asc", "rent_desc", "distance"]
 
 
 def _make_point(longitude: float, latitude: float) -> WKTElement:
@@ -84,6 +87,9 @@ def list_properties(
     max_rent: Decimal | None = None,
     facilities: Sequence[str] | None = None,
     query_text: str | None = None,
+    near_lat: float | None = None,
+    near_lng: float | None = None,
+    radius_km: float | None = None,
     sort_by: SortOption = "newest",
     owner_id: int | None = None,
     include_non_public_statuses: bool = False,
@@ -95,6 +101,19 @@ def list_properties(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Minimum rent cannot exceed maximum rent.",
+        )
+
+    validated_radius_km = validate_radius_km(radius_km)
+    has_geo_origin = near_lat is not None and near_lng is not None
+    if (near_lat is None) != (near_lng is None):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Both near_lat and near_lng must be provided together.",
+        )
+    if validated_radius_km is not None and not has_geo_origin:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide a landmark_id or coordinates when specifying radius_km.",
         )
 
     filters = []
@@ -152,6 +171,16 @@ def list_properties(
             )
         )
 
+    distance_expr = None
+    if has_geo_origin:
+        ref_geog = cast(ST_SetSRID(ST_MakePoint(near_lng, near_lat), 4326), Geography)
+        prop_geog = cast(Property.location, Geography)
+        distance_expr = ST_Distance(prop_geog, ref_geog).label("distance_meters")
+        if validated_radius_km is not None:
+            filters.append(
+                ST_DWithin(prop_geog, ref_geog, validated_radius_km * 1000.0)
+            )
+
     total_stmt = select(func.count(Property.id)).where(*filters)
     total = int(db.execute(total_stmt).scalar_one())
 
@@ -159,8 +188,32 @@ def list_properties(
         order_clauses = (Property.monthly_rent.asc(), Property.id.desc())
     elif sort_by == "rent_desc":
         order_clauses = (Property.monthly_rent.desc(), Property.id.desc())
+    elif sort_by == "distance" and distance_expr is not None:
+        order_clauses = (distance_expr.asc(), Property.id.desc())
+    elif distance_expr is not None and sort_by == "newest":
+        order_clauses = (Property.created_at.desc(), Property.id.desc())
     else:
         order_clauses = (Property.created_at.desc(), Property.id.desc())
+
+    if distance_expr is not None:
+        items_stmt = (
+            select(Property, distance_expr)
+            .options(selectinload(Property.owner), selectinload(Property.images))
+            .where(*filters)
+            .order_by(*order_clauses)
+            .limit(limit)
+            .offset(offset)
+        )
+        rows = db.execute(items_stmt).all()
+        items: list[Property] = []
+        for prop, distance_meters in rows:
+            prop.straight_line_distance_km = (
+                round(float(distance_meters) / 1000.0, 3)
+                if distance_meters is not None
+                else None
+            )
+            items.append(prop)
+        return items, total
 
     items_stmt = (
         select(Property)

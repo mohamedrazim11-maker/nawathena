@@ -4,6 +4,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.property import AccommodationType, PropertyStatus
+from app.schemas.landmark import LandmarkResponse
 
 
 def _clean_text(value: str, field_label: str, min_length: int) -> str:
@@ -215,6 +216,7 @@ class PropertyResponse(BaseModel):
     updated_at: datetime
     owner: PropertyOwnerSummary | None = None
     images: list[PropertyImageResponse] = Field(default_factory=list)
+    straight_line_distance_km: float | None = None
 
 
 class PropertyListResponse(BaseModel):
@@ -224,6 +226,8 @@ class PropertyListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+    search_center: LandmarkResponse | None = None
+    radius_km: float | None = None
 
 
 class SearchFilterMetadataResponse(BaseModel):

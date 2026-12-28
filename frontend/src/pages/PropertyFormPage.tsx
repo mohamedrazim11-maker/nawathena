@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, ArrowLeft, Plus, Save, X } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { LocationPickerMap } from '../components/LocationPickerMap'
 import { PropertyImageManager } from '../components/PropertyImageManager'
 import type { QueuedImageItem } from '../components/PropertyImageManager'
 import { useAuth } from '../context/authContextValue'
@@ -395,6 +396,15 @@ export function PropertyFormPage() {
                 />
               </div>
             </div>
+
+            <LocationPickerMap
+              latitude={Number(latitude) || 6.9271}
+              longitude={Number(longitude) || 79.8612}
+              onChange={(lat, lng) => {
+                setLatitude(String(lat))
+                setLongitude(String(lng))
+              }}
+            />
 
             <div className="field-group">
               <label>Facilities</label>

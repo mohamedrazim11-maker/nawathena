@@ -5,18 +5,35 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
+  Compass,
+  Map as MapIcon,
   MapPin,
+  Navigation,
   Plus,
   RotateCcw,
+  Route,
   Search,
   SlidersHorizontal,
   X,
 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PropertyCard } from '../components/PropertyCard'
+import { PropertyMap } from '../components/PropertyMap'
 import { useAuth } from '../context/authContextValue'
 import { extractApiErrorMessage } from '../services/api'
+import { locationService } from '../services/locationService'
 import { propertyService } from '../services/propertyService'
+import {
+  LANDMARK_CATEGORY_LABELS,
+  LANDMARK_CATEGORY_OPTIONS,
+  RADIUS_OPTIONS,
+} from '../types/location'
+import type {
+  DistanceComparison,
+  Landmark,
+  LandmarkCategory,
+  RadiusKm,
+} from '../types/location'
 import {
   ACCOMMODATION_TYPE_LABELS,
   ACCOMMODATION_TYPE_OPTIONS,
@@ -44,8 +61,15 @@ interface SearchDraft {
   maxRent: string
   facilities: string[]
   availability: AvailabilityFilter
+  landmarkId: string
+  radiusKm: RadiusKm
   sortBy: SearchSortOption
   page: number
+}
+
+function parseRadius(raw: string | null): RadiusKm {
+  const num = Number(raw)
+  return RADIUS_OPTIONS.includes(num as RadiusKm) ? (num as RadiusKm) : 5
 }
 
 function parseSearchParams(searchParams: URLSearchParams): SearchDraft {
@@ -61,7 +85,11 @@ function parseSearchParams(searchParams: URLSearchParams): SearchDraft {
 
   const rawSort = searchParams.get('sort_by')
   const sortBy: SearchSortOption =
-    rawSort === 'rent_asc' || rawSort === 'rent_desc' ? rawSort : 'newest'
+    rawSort === 'rent_asc' || rawSort === 'rent_desc' || rawSort === 'distance'
+      ? rawSort
+      : searchParams.get('landmark_id')
+        ? 'distance'
+        : 'newest'
 
   const parsedPage = Number(searchParams.get('page') || '1')
 
@@ -74,6 +102,8 @@ function parseSearchParams(searchParams: URLSearchParams): SearchDraft {
     maxRent: searchParams.get('max_rent') || '',
     facilities: searchParams.getAll('facilities').filter(Boolean),
     availability,
+    landmarkId: searchParams.get('landmark_id') || '',
+    radiusKm: parseRadius(searchParams.get('radius_km')),
     sortBy,
     page: Number.isFinite(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1,
   }
@@ -94,6 +124,10 @@ function draftToSearchParams(draft: SearchDraft): URLSearchParams {
   }
   if (draft.availability !== 'all') {
     next.set('availability', draft.availability)
+  }
+  if (draft.landmarkId) {
+    next.set('landmark_id', draft.landmarkId)
+    next.set('radius_km', String(draft.radiusKm))
   }
   if (draft.sortBy !== 'newest') {
     next.set('sort_by', draft.sortBy)
@@ -125,7 +159,17 @@ export function PropertiesPage() {
   const [availability, setAvailability] = useState<AvailabilityFilter>(
     applied.availability,
   )
+  const [landmarkCategory, setLandmarkCategory] = useState<LandmarkCategory | ''>('')
+  const [landmarkId, setLandmarkId] = useState(applied.landmarkId)
+  const [radiusKm, setRadiusKm] = useState<RadiusKm>(applied.radiusKm)
   const [sortBy, setSortBy] = useState<SearchSortOption>(applied.sortBy)
+
+  const [showMap, setShowMap] = useState(true)
+  const [landmarks, setLandmarks] = useState<Landmark[]>([])
+  const [searchCenter, setSearchCenter] = useState<Landmark | null>(null)
+  const [selectedPropertyId, setSelectedPropertyId] = useState<number | null>(null)
+  const [distanceComparison, setDistanceComparison] =
+    useState<DistanceComparison | null>(null)
 
   if (searchKey !== prevSearchKey) {
     setPrevSearchKey(searchKey)
@@ -137,6 +181,8 @@ export function PropertiesPage() {
     setMaxRent(applied.maxRent)
     setSelectedFacilities(applied.facilities)
     setAvailability(applied.availability)
+    setLandmarkId(applied.landmarkId)
+    setRadiusKm(applied.radiusKm)
     setSortBy(applied.sortBy)
   }
 
@@ -156,6 +202,16 @@ export function PropertiesPage() {
       .catch(() => {
         // Non-fatal; fallback to preset options.
       })
+
+    locationService
+      .listLandmarks()
+      .then((res) => {
+        if (active) setLandmarks(res.items)
+      })
+      .catch(() => {
+        // Non-fatal; landmark list stays empty if unavailable.
+      })
+
     return () => {
       active = false
     }
@@ -166,6 +222,9 @@ export function PropertiesPage() {
 
     const parsedMin = applied.minRent ? Number(applied.minRent) : undefined
     const parsedMax = applied.maxRent ? Number(applied.maxRent) : undefined
+    const parsedLandmarkId = applied.landmarkId
+      ? Number(applied.landmarkId)
+      : undefined
 
     propertyService
       .searchProperties({
@@ -180,6 +239,8 @@ export function PropertiesPage() {
           applied.availability === 'all'
             ? null
             : applied.availability === 'available',
+        landmark_id: parsedLandmarkId,
+        radius_km: parsedLandmarkId ? applied.radiusKm : undefined,
         sort_by: applied.sortBy,
         limit: PAGE_SIZE,
         offset: (applied.page - 1) * PAGE_SIZE,
@@ -189,6 +250,9 @@ export function PropertiesPage() {
           setError(null)
           setProperties(res.items)
           setTotal(res.total)
+          setSearchCenter(res.search_center || null)
+          setSelectedPropertyId(null)
+          setDistanceComparison(null)
         }
       })
       .catch((err) => {
@@ -204,6 +268,20 @@ export function PropertiesPage() {
       active = false
     }
   }, [applied])
+
+  const filteredLandmarks = useMemo(
+    () =>
+      landmarkCategory
+        ? landmarks.filter((item) => item.category === landmarkCategory)
+        : landmarks,
+    [landmarks, landmarkCategory],
+  )
+
+  const activeLandmark = useMemo(() => {
+    if (searchCenter) return searchCenter
+    if (!applied.landmarkId) return null
+    return landmarks.find((item) => String(item.id) === applied.landmarkId) || null
+  }, [searchCenter, applied.landmarkId, landmarks])
 
   const availableFacilityOptions = useMemo(() => {
     const merged = new Map<string, string>()
@@ -236,6 +314,8 @@ export function PropertiesPage() {
       maxRent,
       facilities: selectedFacilities,
       availability,
+      landmarkId,
+      radiusKm,
       sortBy,
       page: 1,
       ...overrides,
@@ -262,6 +342,26 @@ export function PropertiesPage() {
     applyDraft({ facilities: nextFacilities, page: 1 })
   }
 
+  const handleSelectPropertyOnMap = async (property: Property) => {
+    setSelectedPropertyId(property.id)
+    if (!activeLandmark) {
+      setDistanceComparison(null)
+      return
+    }
+    try {
+      const comparison = await locationService.compareDistances({
+        origin_lat: activeLandmark.latitude,
+        origin_lon: activeLandmark.longitude,
+        dest_lat: property.latitude,
+        dest_lon: property.longitude,
+        profile: 'driving',
+      })
+      setDistanceComparison(comparison)
+    } catch {
+      setDistanceComparison(null)
+    }
+  }
+
   const handleResetFilters = () => {
     setQueryText('')
     setTown('')
@@ -271,7 +371,12 @@ export function PropertiesPage() {
     setMaxRent('')
     setSelectedFacilities([])
     setAvailability('all')
+    setLandmarkCategory('')
+    setLandmarkId('')
+    setRadiusKm(5)
     setSortBy('newest')
+    setDistanceComparison(null)
+    setSelectedPropertyId(null)
     setIsLoading(true)
     setSearchParams(new URLSearchParams())
   }
@@ -286,7 +391,8 @@ export function PropertiesPage() {
       applied.minRent ||
       applied.maxRent ||
       applied.facilities.length > 0 ||
-      applied.availability !== 'all',
+      applied.availability !== 'all' ||
+      applied.landmarkId,
   )
 
   return (
@@ -297,17 +403,27 @@ export function PropertiesPage() {
             <span className="eyebrow">Explore Sri Lanka</span>
             <h1>Find Your Accommodation</h1>
             <p>
-              Search student boarding, working-person boarding, rooms, annexes,
-              apartments, houses, hostels, and guest houses by town, budget,
-              facilities, and availability.
+              Search by town, budget, facilities, availability, or PostGIS proximity
+              around universities, hospitals, workplaces, railway stations, and bus
+              terminals.
             </p>
           </div>
-          {user?.role === 'owner' && (
-            <Link to="/properties/new" className="btn btn-primary">
-              <Plus size={18} />
-              Add Property
-            </Link>
-          )}
+          <div className="header-cta-group">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowMap((prev) => !prev)}
+            >
+              <MapIcon size={17} />
+              {showMap ? 'Hide Map' : 'Show Map'}
+            </button>
+            {user?.role === 'owner' && (
+              <Link to="/properties/new" className="btn btn-primary">
+                <Plus size={18} />
+                Add Property
+              </Link>
+            )}
+          </div>
         </section>
 
         <form className="search-panel" onSubmit={handleFilterSubmit}>
@@ -365,6 +481,78 @@ export function PropertiesPage() {
                 </option>
               ))}
             </select>
+          </div>
+
+          <div className="landmark-search-row">
+            <div className="compact-select-group">
+              <label htmlFor="landmark-category-select">
+                <Navigation size={14} /> Landmark type
+              </label>
+              <select
+                id="landmark-category-select"
+                value={landmarkCategory}
+                onChange={(e) => {
+                  setLandmarkCategory(e.target.value as LandmarkCategory | '')
+                  setLandmarkId('')
+                  applyDraft({ landmarkId: '', sortBy: 'newest', page: 1 })
+                }}
+              >
+                <option value="">All landmark categories</option>
+                {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="compact-select-group">
+              <label htmlFor="landmark-select">Near landmark (PostGIS)</label>
+              <select
+                id="landmark-select"
+                value={landmarkId}
+                onChange={(e) => {
+                  const nextId = e.target.value
+                  setLandmarkId(nextId)
+                  const nextSort: SearchSortOption = nextId ? 'distance' : 'newest'
+                  setSortBy(nextSort)
+                  if (nextId) setShowMap(true)
+                  applyDraft({
+                    landmarkId: nextId,
+                    radiusKm,
+                    sortBy: nextSort,
+                    page: 1,
+                  })
+                }}
+              >
+                <option value="">Any location (no radius filter)</option>
+                {filteredLandmarks.map((lm) => (
+                  <option key={lm.id} value={lm.id}>
+                    {lm.name} ({LANDMARK_CATEGORY_LABELS[lm.category]} · {lm.district})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="compact-select-group">
+              <label>Straight-line radius</label>
+              <div className="radius-pills" role="group" aria-label="Search radius">
+                {RADIUS_OPTIONS.map((km) => (
+                  <button
+                    key={km}
+                    type="button"
+                    disabled={!landmarkId}
+                    className={`radius-pill ${radiusKm === km ? 'is-selected' : ''}`}
+                    onClick={() => {
+                      setRadiusKm(km)
+                      applyDraft({ landmarkId, radiusKm: km, page: 1 })
+                    }}
+                  >
+                    {km} km
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="search-panel-mid">
@@ -427,6 +615,9 @@ export function PropertiesPage() {
                   applyDraft({ sortBy: nextSort, page: 1 })
                 }}
               >
+                {landmarkId && (
+                  <option value="distance">Nearest (straight-line)</option>
+                )}
                 <option value="newest">Newest first</option>
                 <option value="rent_asc">Rent: Low to High</option>
                 <option value="rent_desc">Rent: High to Low</option>
@@ -471,6 +662,18 @@ export function PropertiesPage() {
 
         {hasActiveFilters && (
           <div className="active-filters-bar" aria-label="Active filters">
+            {activeLandmark && (
+              <button
+                type="button"
+                className="active-filter-chip"
+                onClick={() => {
+                  setLandmarkId('')
+                  applyDraft({ landmarkId: '', sortBy: 'newest' })
+                }}
+              >
+                Within {applied.radiusKm} km of {activeLandmark.name} <X size={13} />
+              </button>
+            )}
             {applied.q && (
               <button
                 type="button"
@@ -550,10 +753,69 @@ export function PropertiesPage() {
           </div>
         )}
 
+        {showMap && (
+          <section className="map-showcase-card">
+            {activeLandmark && !distanceComparison && properties.length > 0 && (
+              <p className="panel-hint map-helper-note">
+                Radius filter uses <strong>PostGIS straight-line distance</strong>.
+                Click any property pin on the map to compare straight-line distance
+                with <strong>actual OpenStreetMap road route distance</strong>.
+              </p>
+            )}
+
+            {activeLandmark && distanceComparison && (
+              <div className="distance-comparison-grid">
+                <div className="distance-card distance-card--straight">
+                  <div className="distance-card-title">
+                    <Compass size={16} />
+                    <span>Straight-Line Distance</span>
+                  </div>
+                  <strong>
+                    {distanceComparison.straight_line_distance_km.toFixed(2)} km
+                  </strong>
+                  <small>{distanceComparison.straight_line_method}</small>
+                </div>
+
+                <div className="distance-card distance-card--route">
+                  <div className="distance-card-title">
+                    <Route size={16} />
+                    <span>Actual Route Distance ({distanceComparison.profile})</span>
+                  </div>
+                  <strong>
+                    {distanceComparison.route_available &&
+                    distanceComparison.route_distance_km !== null
+                      ? `${distanceComparison.route_distance_km.toFixed(2)} km`
+                      : 'Unavailable'}
+                  </strong>
+                  <small>
+                    {distanceComparison.route_available &&
+                    distanceComparison.route_duration_minutes !== null
+                      ? `~${distanceComparison.route_duration_minutes} min via OpenStreetMap roads`
+                      : distanceComparison.message || 'Route could not be calculated.'}
+                  </small>
+                </div>
+              </div>
+            )}
+
+            <PropertyMap
+              properties={properties}
+              landmark={activeLandmark}
+              radiusKm={activeLandmark ? applied.radiusKm : null}
+              selectedPropertyId={selectedPropertyId}
+              distanceComparison={distanceComparison}
+              onSelectProperty={handleSelectPropertyOnMap}
+              height={400}
+            />
+          </section>
+        )}
+
         <div className="catalog-summary">
           <span>
             Showing <strong>{properties.length}</strong> of <strong>{total}</strong>{' '}
             {total === 1 ? 'listing' : 'listings'}
+            {activeLandmark
+              ? ` within ${applied.radiusKm} km of ${activeLandmark.name}`
+              : ''}
           </span>
           {total > PAGE_SIZE && (
             <span>
@@ -572,8 +834,8 @@ export function PropertiesPage() {
             <Building2 size={34} aria-hidden="true" />
             <h2>No properties match your search</h2>
             <p>
-              Try widening your rental budget, clearing facility filters, or searching
-              another town.
+              Try widening your search radius (up to 10 km), adjusting your rental
+              budget, or clearing filters.
             </p>
             {hasActiveFilters ? (
               <button
