@@ -18,18 +18,26 @@ export function HomePage() {
           </p>
 
           <div className="hero-actions">
+            <Link to="/properties" className="btn btn-primary">
+              Browse Properties
+              <ArrowRight size={18} />
+            </Link>
             {isAuthenticated && user ? (
-              <Link to="/dashboard" className="btn btn-primary">
-                Go to {user.role === 'owner' ? 'Owner' : user.role === 'admin' ? 'Admin' : 'My'} Dashboard
-                <ArrowRight size={18} />
-              </Link>
+              user.role === 'owner' ? (
+                <Link to="/my-properties" className="btn btn-secondary">
+                  Manage My Properties
+                </Link>
+              ) : (
+                <Link to="/dashboard" className="btn btn-secondary">
+                  Open Dashboard
+                </Link>
+              )
             ) : (
               <>
-                <Link to="/register" className="btn btn-primary">
+                <Link to="/register" className="btn btn-secondary">
                   Create free account
-                  <ArrowRight size={18} />
                 </Link>
-                <Link to="/login" className="btn btn-secondary">
+                <Link to="/login" className="btn btn-ghost">
                   Sign in
                 </Link>
               </>
@@ -44,8 +52,8 @@ export function HomePage() {
             </div>
             <h2>Accommodation Seekers</h2>
             <p>
-              Search near universities, hospitals, and transit hubs, save favourites, and
-              contact owners directly.
+              Browse boarding, private and shared rooms, annexes, apartments, houses,
+              hostels, and guest houses without registration.
             </p>
           </article>
 
@@ -55,8 +63,8 @@ export function HomePage() {
             </div>
             <h2>Property Owners</h2>
             <p>
-              List boarding rooms, annexes, or apartments with photos, pricing, and
-              facilities management.
+              Create, edit, update availability, and delete your property listings with
+              rental pricing, address, and facilities.
             </p>
           </article>
 
@@ -64,10 +72,10 @@ export function HomePage() {
             <div className="highlight-icon">
               <ShieldCheck size={22} />
             </div>
-            <h2>Role-Protected Access</h2>
+            <h2>Owner-Protected Listings</h2>
             <p>
               Secured with FastAPI, bcrypt password hashing, and signed JWT access tokens
-              for customers, owners, and admins.
+              so only owners can manage their own listings.
             </p>
           </article>
         </div>

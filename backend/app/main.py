@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.database.connection import check_db_connection
-from app.routers import admin_router, auth_router, users_router
+from app.routers import admin_router, auth_router, properties_router, users_router
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -22,6 +22,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(admin_router)
+app.include_router(properties_router)
 
 
 @app.get("/health", tags=["Health"])

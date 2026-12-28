@@ -5,6 +5,10 @@ import { AuthProvider } from './context/AuthContext'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
+import { OwnerPropertiesPage } from './pages/OwnerPropertiesPage'
+import { PropertiesPage } from './pages/PropertiesPage'
+import { PropertyDetailPage } from './pages/PropertyDetailPage'
+import { PropertyFormPage } from './pages/PropertyFormPage'
 import { RegisterPage } from './pages/RegisterPage'
 
 export function App() {
@@ -17,6 +21,32 @@ export function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/properties" element={<PropertiesPage />} />
+            <Route
+              path="/properties/new"
+              element={
+                <ProtectedRoute allowedRoles={['owner']}>
+                  <PropertyFormPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/properties/:id" element={<PropertyDetailPage />} />
+            <Route
+              path="/properties/:id/edit"
+              element={
+                <ProtectedRoute allowedRoles={['owner']}>
+                  <PropertyFormPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/my-properties"
+              element={
+                <ProtectedRoute allowedRoles={['owner']}>
+                  <OwnerPropertiesPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/dashboard"
               element={

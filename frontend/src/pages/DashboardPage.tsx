@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   AlertCircle,
+  Building2,
   CheckCircle2,
+  Compass,
   Mail,
   Phone,
+  Plus,
   ShieldCheck,
   UserPlus,
   Users,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../context/authContextValue'
 import { extractApiErrorMessage } from '../services/api'
 import { authService } from '../services/authService'
@@ -167,6 +171,22 @@ export function DashboardPage() {
               Your session is authenticated with a Bearer JWT token verified against{' '}
               <code>/api/v1/auth/me</code> and your role-specific endpoint.
             </p>
+
+            <div className="dashboard-quick-links">
+              <Link to="/properties" className="btn btn-secondary btn-sm">
+                <Compass size={16} /> Browse Properties
+              </Link>
+              {user.role === 'owner' && (
+                <>
+                  <Link to="/my-properties" className="btn btn-primary btn-sm">
+                    <Building2 size={16} /> Manage My Properties
+                  </Link>
+                  <Link to="/properties/new" className="btn btn-ghost btn-sm">
+                    <Plus size={16} /> Add Listing
+                  </Link>
+                </>
+              )}
+            </div>
           </section>
         </div>
 

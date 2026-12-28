@@ -1,4 +1,4 @@
-import { Building2, LogOut, ShieldCheck, UserCircle2 } from 'lucide-react'
+import { Building2, Compass, LogOut, ShieldCheck, UserCircle2 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/authContextValue'
 import type { UserRole } from '../types/auth'
@@ -33,8 +33,25 @@ export function Navbar() {
         </Link>
 
         <nav className="nav-links" aria-label="Main navigation">
+          <Link
+            to="/properties"
+            className={`nav-link ${location.pathname.startsWith('/properties') && location.pathname !== '/properties/new' ? 'is-active' : ''}`}
+          >
+            <Compass size={16} />
+            <span>Browse</span>
+          </Link>
+
           {isAuthenticated && user ? (
             <>
+              {user.role === 'owner' && (
+                <Link
+                  to="/my-properties"
+                  className={`nav-link ${location.pathname === '/my-properties' ? 'is-active' : ''}`}
+                >
+                  <Building2 size={16} />
+                  <span>My Properties</span>
+                </Link>
+              )}
               <Link
                 to="/dashboard"
                 className={`nav-link ${location.pathname === '/dashboard' ? 'is-active' : ''}`}
