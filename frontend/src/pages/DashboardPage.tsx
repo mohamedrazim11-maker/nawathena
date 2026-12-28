@@ -1,0 +1,273 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Mail,
+  Phone,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react'
+import { useAuth } from '../context/authContextValue'
+import { extractApiErrorMessage } from '../services/api'
+import { authService } from '../services/authService'
+import type { RolePortalResponse, User, UserRole } from '../types/auth'
+
+const ROLE_TITLES: Record<UserRole, string> = {
+  customer: 'Accommodation Seeker Workspace',
+  owner: 'Property Owner Workspace',
+  admin: 'Platform Administrator Console',
+}
+
+export function DashboardPage() {
+  const { user } = useAuth()
+  const [portalStatus, setPortalStatus] = useState<RolePortalResponse | null>(null)
+  const [portalError, setPortalError] = useState<string | null>(null)
+
+  const [adminUsers, setAdminUsers] = useState<User[]>([])
+  const [adminError, setAdminError] = useState<string | null>(null)
+  const [createSuccess, setCreateSuccess] = useState<string | null>(null)
+  const [newFullName, setNewFullName] = useState('')
+  const [newEmail, setNewEmail] = useState('')
+  const [newPhone, setNewPhone] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [newRole, setNewRole] = useState<UserRole>('admin')
+  const [isCreatingUser, setIsCreatingUser] = useState(false)
+
+  useEffect(() => {
+    if (!user) return
+
+    let active = true
+    authService
+      .verifyRolePortal(user.role)
+      .then((res) => {
+        if (active) {
+          setPortalError(null)
+          setPortalStatus(res)
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setPortalError(extractApiErrorMessage(err, 'Failed to verify role access.'))
+        }
+      })
+
+    if (user.role === 'admin') {
+      authService
+        .listUsers()
+        .then((users) => {
+          if (active) {
+            setAdminError(null)
+            setAdminUsers(users)
+          }
+        })
+        .catch((err) => {
+          if (active) {
+            setAdminError(extractApiErrorMessage(err, 'Unable to load users list.'))
+          }
+        })
+    }
+
+    return () => {
+      active = false
+    }
+  }, [user])
+
+  if (!user) {
+    return null
+  }
+
+  const handleAdminCreateUser = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setAdminError(null)
+    setCreateSuccess(null)
+    setIsCreatingUser(true)
+
+    try {
+      const created = await authService.createUserAsAdmin({
+        full_name: newFullName.trim(),
+        email: newEmail.trim().toLowerCase(),
+        phone: newPhone.trim() || null,
+        password: newPassword,
+        role: newRole,
+      })
+      setAdminUsers((prev) => [created, ...prev])
+      setCreateSuccess(`Created ${created.role} account for ${created.email}.`)
+      setNewFullName('')
+      setNewEmail('')
+      setNewPhone('')
+      setNewPassword('')
+    } catch (err) {
+      setAdminError(extractApiErrorMessage(err, 'Failed to create user account.'))
+    } finally {
+      setIsCreatingUser(false)
+    }
+  }
+
+  return (
+    <main className="dashboard-page">
+      <div className="container dashboard-stack">
+        <section className="dashboard-banner">
+          <div>
+            <span className="eyebrow">Authenticated Session</span>
+            <h1>{ROLE_TITLES[user.role]}</h1>
+            <p>
+              Signed in as <strong>{user.full_name}</strong> ({user.email})
+            </p>
+          </div>
+          <span className={`role-pill role-pill--${user.role}`}>
+            <ShieldCheck size={15} />
+            {user.role.toUpperCase()}
+          </span>
+        </section>
+
+        <div className="dashboard-grid">
+          <section className="panel-card">
+            <h2>Account Profile</h2>
+            <dl className="profile-list">
+              <div>
+                <dt>Full name</dt>
+                <dd>{user.full_name}</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd className="inline-meta">
+                  <Mail size={15} /> {user.email}
+                </dd>
+              </div>
+              <div>
+                <dt>Phone</dt>
+                <dd className="inline-meta">
+                  <Phone size={15} /> {user.phone || 'Not provided'}
+                </dd>
+              </div>
+              <div>
+                <dt>Account status</dt>
+                <dd>{user.is_active ? 'Active' : 'Inactive'}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="panel-card">
+            <h2>Backend JWT &amp; RBAC Status</h2>
+            {portalStatus && (
+              <div className="alert alert-success">
+                <CheckCircle2 size={18} />
+                <span>{portalStatus.message}</span>
+              </div>
+            )}
+            {portalError && (
+              <div className="alert alert-error" role="alert">
+                <AlertCircle size={18} />
+                <span>{portalError}</span>
+              </div>
+            )}
+            <p className="panel-hint">
+              Your session is authenticated with a Bearer JWT token verified against{' '}
+              <code>/api/v1/auth/me</code> and your role-specific endpoint.
+            </p>
+          </section>
+        </div>
+
+        {user.role === 'admin' && (
+          <section className="panel-card">
+            <div className="panel-header">
+              <h2>
+                <Users size={20} /> User Provisioning &amp; Directory
+              </h2>
+              <span className="count-badge">{adminUsers.length} users</span>
+            </div>
+
+            {adminError && (
+              <div className="alert alert-error" role="alert">
+                <AlertCircle size={18} />
+                <span>{adminError}</span>
+              </div>
+            )}
+            {createSuccess && (
+              <div className="alert alert-success" role="status">
+                <CheckCircle2 size={18} />
+                <span>{createSuccess}</span>
+              </div>
+            )}
+
+            <form className="admin-create-form" onSubmit={handleAdminCreateUser}>
+              <input
+                type="text"
+                placeholder="Full name"
+                value={newFullName}
+                onChange={(e) => setNewFullName(e.target.value)}
+                required
+              />
+              <input
+                type="email"
+                placeholder="Email address"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                required
+              />
+              <input
+                type="tel"
+                placeholder="Phone (optional)"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+              />
+              <input
+                type="password"
+                placeholder="Strong password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+              />
+              <select
+                aria-label="User role"
+                value={newRole}
+                onChange={(e) => setNewRole(e.target.value as UserRole)}
+              >
+                <option value="admin">Admin</option>
+                <option value="owner">Property Owner</option>
+                <option value="customer">Customer</option>
+              </select>
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={isCreatingUser}
+              >
+                <UserPlus size={16} />
+                {isCreatingUser ? 'Creating...' : 'Create user'}
+              </button>
+            </form>
+
+            <div className="users-table-wrap">
+              <table className="users-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {adminUsers.map((entry) => (
+                    <tr key={entry.id}>
+                      <td>{entry.full_name}</td>
+                      <td>{entry.email}</td>
+                      <td>
+                        <span className={`role-pill role-pill--${entry.role}`}>
+                          {entry.role}
+                        </span>
+                      </td>
+                      <td>{entry.is_active ? 'Active' : 'Inactive'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+      </div>
+    </main>
+  )
+}

@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "Nawathena"
     APP_ENV: str = "development"
     DEBUG: bool = False
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = 5432
@@ -36,6 +37,15 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "change-me-to-a-secure-random-secret-key"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse comma-separated CORS origins into a clean list."""
+        return [
+            origin.strip()
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
 
     @property
     def sqlalchemy_database_uri(self) -> str:

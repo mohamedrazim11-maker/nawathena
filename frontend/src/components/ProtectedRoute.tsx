@@ -1,0 +1,36 @@
+import { Navigate, useLocation } from 'react-router-dom'
+import type { ReactNode } from 'react'
+import { useAuth } from '../context/authContextValue'
+import type { UserRole } from '../types/auth'
+
+interface ProtectedRouteProps {
+  children: ReactNode
+  allowedRoles?: UserRole[]
+}
+
+export function ProtectedRoute({
+  children,
+  allowedRoles,
+}: ProtectedRouteProps) {
+  const { user, isAuthenticated, isLoading } = useAuth()
+  const location = useLocation()
+
+  if (isLoading) {
+    return (
+      <div className="page-loading" role="status" aria-live="polite">
+        <div className="spinner" aria-hidden="true" />
+        <p>Verifying your session...</p>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/login" state={{ from: location }} replace />
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to="/dashboard" replace />
+  }
+
+  return <>{children}</>
+}
