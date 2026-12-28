@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Literal
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.models.property import AccommodationType, Property, PropertyStatus
+from app.models.subscription import Subscription, SubscriptionStatus
 from app.models.user import User, UserRole
 from app.schemas.property import PropertyCreateRequest, PropertyUpdateRequest
 from app.services.location_service import validate_radius_km
@@ -118,9 +120,22 @@ def list_properties(
 
     filters = []
     if not include_non_public_statuses:
+        now = datetime.now(timezone.utc)
         filters.append(
             Property.status.in_([PropertyStatus.APPROVED, PropertyStatus.PENDING])
         )
+        # Hide listings whose subscriptions have expired without an active renewal.
+        has_active_sub = exists(
+            select(literal(1)).where(
+                Subscription.property_id == Property.id,
+                Subscription.status == SubscriptionStatus.ACTIVE,
+                Subscription.ends_at >= now,
+            )
+        )
+        has_any_sub = exists(
+            select(literal(1)).where(Subscription.property_id == Property.id)
+        )
+        filters.append(or_(has_active_sub, ~has_any_sub))
     if owner_id is not None:
         filters.append(Property.owner_id == owner_id)
 
@@ -307,6 +322,10 @@ def create_property(
     )
     db.add(prop)
     db.commit()
+
+    from app.services.subscription_service import create_initial_trial_subscription
+
+    create_initial_trial_subscription(db, owner_id=owner.id, property_id=prop.id)
     return get_property_or_404(db, prop.id)
 
 
@@ -329,6 +348,10 @@ def update_property(
 
     db.add(prop)
     db.commit()
+
+    from app.services.subscription_service import create_initial_trial_subscription
+
+    create_initial_trial_subscription(db, owner_id=owner.id, property_id=prop.id)
     return get_property_or_404(db, prop.id)
 
 
@@ -344,6 +367,10 @@ def set_property_availability(
     prop.is_available = is_available
     db.add(prop)
     db.commit()
+
+    from app.services.subscription_service import create_initial_trial_subscription
+
+    create_initial_trial_subscription(db, owner_id=owner.id, property_id=prop.id)
     return get_property_or_404(db, prop.id)
 
 

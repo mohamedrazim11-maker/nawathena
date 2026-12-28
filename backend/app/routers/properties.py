@@ -1,12 +1,20 @@
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Response, status
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
 
-from app.core.dependencies import require_owner
+from app.core.dependencies import get_current_active_user, require_owner
 from app.database.connection import get_db
-from app.models.property import AccommodationType
+from app.models.inquiry import Inquiry, InquiryStatus
+from app.models.property import AccommodationType, Property, PropertyStatus
+from app.models.report import PropertyReport, ReportStatus
 from app.models.user import User
+from app.schemas.engagement import (
+    OwnerDashboardSummary,
+    PropertyReportCreateRequest,
+    PropertyReportResponse,
+)
 from app.schemas.property import (
     PropertyAvailabilityUpdateRequest,
     PropertyCreateRequest,
@@ -22,6 +30,7 @@ from app.services.property_service import (
     set_property_availability,
     update_property,
 )
+from app.services.subscription_service import get_owner_subscription_summary
 
 router = APIRouter(prefix="/api/v1/properties", tags=["Properties"])
 
@@ -65,6 +74,97 @@ def read_properties(
 
 
 @router.get(
+    "/owner/summary",
+    response_model=OwnerDashboardSummary,
+    summary="Get complete KPI summary for the authenticated property owner",
+)
+def read_owner_dashboard_summary(
+    current_owner: User = Depends(require_owner),
+    db: Session = Depends(get_db),
+) -> OwnerDashboardSummary:
+    """Aggregate property counts, inquiry counts, and subscription statuses for the owner."""
+    owner_props = list(
+        db.execute(select(Property).where(Property.owner_id == current_owner.id))
+        .scalars()
+        .all()
+    )
+    total_properties = len(owner_props)
+    active_properties = sum(
+        1
+        for p in owner_props
+        if p.is_available and p.status == PropertyStatus.APPROVED
+    )
+    pending_approval_properties = sum(
+        1 for p in owner_props if p.status == PropertyStatus.PENDING
+    )
+    unavailable_properties = sum(1 for p in owner_props if not p.is_available)
+
+    total_inquiries = int(
+        db.execute(
+            select(func.count(Inquiry.id))
+            .join(Property, Inquiry.property_id == Property.id)
+            .where(Property.owner_id == current_owner.id)
+        ).scalar_one()
+    )
+    unread_inquiries = int(
+        db.execute(
+            select(func.count(Inquiry.id))
+            .join(Property, Inquiry.property_id == Property.id)
+            .where(
+                Property.owner_id == current_owner.id,
+                Inquiry.status == InquiryStatus.NEW,
+            )
+        ).scalar_one()
+    )
+    sub_summary = get_owner_subscription_summary(db, current_owner.id)
+
+    return OwnerDashboardSummary(
+        total_properties=total_properties,
+        active_properties=active_properties,
+        pending_approval_properties=pending_approval_properties,
+        unavailable_properties=unavailable_properties,
+        total_inquiries=total_inquiries,
+        unread_inquiries=unread_inquiries,
+        subscription_summary=sub_summary,
+    )
+
+
+@router.post(
+    "/{property_id}/report",
+    response_model=PropertyReportResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Report a property listing for administrator review",
+)
+def report_property(
+    property_id: int,
+    payload: PropertyReportCreateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> PropertyReport:
+    """Allow an authenticated user to flag a property listing."""
+    get_property_or_404(db, property_id)
+    report = PropertyReport(
+        property_id=property_id,
+        reporter_id=current_user.id,
+        reason=payload.reason,
+        details=payload.details,
+        status=ReportStatus.OPEN,
+    )
+    db.add(report)
+    db.commit()
+
+    stmt = (
+        select(PropertyReport)
+        .options(
+            selectinload(PropertyReport.property),
+            selectinload(PropertyReport.reporter),
+        )
+        .where(PropertyReport.id == report.id)
+    )
+    return db.execute(stmt).scalar_one()
+
+
+@router.get(
     "/mine",
     response_model=PropertyListResponse,
     summary="List property listings owned by the authenticated owner",
@@ -93,6 +193,97 @@ def read_my_properties(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get(
+    "/owner/summary",
+    response_model=OwnerDashboardSummary,
+    summary="Get complete KPI summary for the authenticated property owner",
+)
+def read_owner_dashboard_summary(
+    current_owner: User = Depends(require_owner),
+    db: Session = Depends(get_db),
+) -> OwnerDashboardSummary:
+    """Aggregate property counts, inquiry counts, and subscription statuses for the owner."""
+    owner_props = list(
+        db.execute(select(Property).where(Property.owner_id == current_owner.id))
+        .scalars()
+        .all()
+    )
+    total_properties = len(owner_props)
+    active_properties = sum(
+        1
+        for p in owner_props
+        if p.is_available and p.status == PropertyStatus.APPROVED
+    )
+    pending_approval_properties = sum(
+        1 for p in owner_props if p.status == PropertyStatus.PENDING
+    )
+    unavailable_properties = sum(1 for p in owner_props if not p.is_available)
+
+    total_inquiries = int(
+        db.execute(
+            select(func.count(Inquiry.id))
+            .join(Property, Inquiry.property_id == Property.id)
+            .where(Property.owner_id == current_owner.id)
+        ).scalar_one()
+    )
+    unread_inquiries = int(
+        db.execute(
+            select(func.count(Inquiry.id))
+            .join(Property, Inquiry.property_id == Property.id)
+            .where(
+                Property.owner_id == current_owner.id,
+                Inquiry.status == InquiryStatus.NEW,
+            )
+        ).scalar_one()
+    )
+    sub_summary = get_owner_subscription_summary(db, current_owner.id)
+
+    return OwnerDashboardSummary(
+        total_properties=total_properties,
+        active_properties=active_properties,
+        pending_approval_properties=pending_approval_properties,
+        unavailable_properties=unavailable_properties,
+        total_inquiries=total_inquiries,
+        unread_inquiries=unread_inquiries,
+        subscription_summary=sub_summary,
+    )
+
+
+@router.post(
+    "/{property_id}/report",
+    response_model=PropertyReportResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Report a property listing for administrator review",
+)
+def report_property(
+    property_id: int,
+    payload: PropertyReportCreateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> PropertyReport:
+    """Allow an authenticated user to flag a property listing."""
+    get_property_or_404(db, property_id)
+    report = PropertyReport(
+        property_id=property_id,
+        reporter_id=current_user.id,
+        reason=payload.reason,
+        details=payload.details,
+        status=ReportStatus.OPEN,
+    )
+    db.add(report)
+    db.commit()
+
+    stmt = (
+        select(PropertyReport)
+        .options(
+            selectinload(PropertyReport.property),
+            selectinload(PropertyReport.reporter),
+        )
+        .where(PropertyReport.id == report.id)
+    )
+    return db.execute(stmt).scalar_one()
 
 
 @router.get(

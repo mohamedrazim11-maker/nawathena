@@ -6,9 +6,12 @@ from app.database.connection import check_db_connection
 from app.routers import (
     admin_router,
     auth_router,
+    favourites_router,
+    inquiries_router,
     locations_router,
     properties_router,
     search_router,
+    subscriptions_router,
     uploads_router,
     users_router,
 )
@@ -34,6 +37,9 @@ app.include_router(properties_router)
 app.include_router(search_router)
 app.include_router(locations_router)
 app.include_router(uploads_router)
+app.include_router(favourites_router)
+app.include_router(inquiries_router)
+app.include_router(subscriptions_router)
 
 
 @app.get("/health", tags=["Health"])

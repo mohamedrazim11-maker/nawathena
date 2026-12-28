@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Compass,
+  Flag,
+  Heart,
   Mail,
   MapPin,
+  MessageSquare,
   Navigation,
   Pencil,
   Phone,
   Route,
+  Send,
   ToggleLeft,
   ToggleRight,
   Trash2,
@@ -20,7 +25,9 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PropertyMap } from '../components/PropertyMap'
 import { useAuth } from '../context/authContextValue'
+import { useFavourites } from '../context/favouritesContextValue'
 import { extractApiErrorMessage } from '../services/api'
+import { engagementService } from '../services/engagementService'
 import { locationService } from '../services/locationService'
 import { propertyService } from '../services/propertyService'
 import { LANDMARK_CATEGORY_LABELS, LANDMARK_CATEGORY_OPTIONS } from '../types/location'
@@ -34,7 +41,8 @@ import type { Property } from '../types/property'
 
 export function PropertyDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const { user } = useAuth()
+  const { user, isAuthenticated } = useAuth()
+  const { isFavourite, toggleFavourite } = useFavourites()
   const navigate = useNavigate()
 
   const [property, setProperty] = useState<Property | null>(null)
@@ -50,6 +58,27 @@ export function PropertyDetailPage() {
   const [distanceComparison, setDistanceComparison] =
     useState<DistanceComparison | null>(null)
   const [isLoadingDistance, setIsLoadingDistance] = useState(false)
+
+  // Inquiry form state
+  const [prevUserPhone, setPrevUserPhone] = useState(user?.phone || '')
+  const [inquiryPhone, setInquiryPhone] = useState(user?.phone || '')
+  const [inquiryMessage, setInquiryMessage] = useState('')
+  const [inquiryError, setInquiryError] = useState<string | null>(null)
+  const [inquirySuccess, setInquirySuccess] = useState<string | null>(null)
+  const [isSendingInquiry, setIsSendingInquiry] = useState(false)
+
+  // Report listing state
+  const [showReportForm, setShowReportForm] = useState(false)
+  const [reportReason, setReportReason] = useState('Misleading information')
+  const [reportDetails, setReportDetails] = useState('')
+  const [reportStatusMsg, setReportStatusMsg] = useState<string | null>(null)
+
+  if ((user?.phone || '') !== prevUserPhone) {
+    setPrevUserPhone(user?.phone || '')
+    if (!inquiryPhone && user?.phone) {
+      setInquiryPhone(user.phone)
+    }
+  }
 
   useEffect(() => {
     if (!id) return
@@ -71,9 +100,7 @@ export function PropertyDetailPage() {
         }
       })
       .finally(() => {
-        if (active) {
-          setIsLoading(false)
-        }
+        if (active) setIsLoading(false)
       })
 
     locationService
@@ -81,9 +108,7 @@ export function PropertyDetailPage() {
       .then((res) => {
         if (active) setLandmarks(res.items)
       })
-      .catch(() => {
-        // Non-fatal; landmarks dropdown stays empty if unavailable.
-      })
+      .catch(() => {})
 
     return () => {
       active = false
@@ -105,9 +130,7 @@ export function PropertyDetailPage() {
   )
 
   useEffect(() => {
-    if (!property || !selectedLandmark) {
-      return
-    }
+    if (!property || !selectedLandmark) return
     let active = true
 
     locationService
@@ -165,10 +188,58 @@ export function PropertyDetailPage() {
     setError(null)
     try {
       await propertyService.deleteProperty(property.id)
-      navigate('/my-properties', { replace: true })
+      navigate('/owner/dashboard', { replace: true })
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Failed to delete property listing.'))
       setIsBusy(false)
+    }
+  }
+
+  const handleSendInquiry = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!property) return
+    setInquiryError(null)
+    setInquirySuccess(null)
+
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: { pathname: `/properties/${property.id}` } } })
+      return
+    }
+
+    setIsSendingInquiry(true)
+    try {
+      await engagementService.sendInquiry({
+        property_id: property.id,
+        sender_phone: inquiryPhone.trim() || undefined,
+        message: inquiryMessage.trim(),
+      })
+      setInquirySuccess(
+        'Your inquiry has been sent to the property owner. You can track it in My Inquiries.',
+      )
+      setInquiryMessage('')
+    } catch (err) {
+      setInquiryError(
+        extractApiErrorMessage(err, 'Unable to send inquiry. Please check your message and phone number.'),
+      )
+    } finally {
+      setIsSendingInquiry(false)
+    }
+  }
+
+  const handleSubmitReport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!property) return
+    setReportStatusMsg(null)
+    try {
+      await engagementService.reportProperty(property.id, {
+        reason: reportReason,
+        details: reportDetails.trim() || undefined,
+      })
+      setReportStatusMsg('Thank you. Your report has been submitted for admin review.')
+      setReportDetails('')
+      setShowReportForm(false)
+    } catch (err) {
+      setReportStatusMsg(extractApiErrorMessage(err, 'Failed to submit report.'))
     }
   }
 
@@ -206,6 +277,8 @@ export function PropertyDetailPage() {
     property.images.find((img) => img.is_primary) ||
     property.images[0]
 
+  const saved = isFavourite(property.id)
+
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
@@ -221,40 +294,71 @@ export function PropertyDetailPage() {
               More in {property.town}
             </Link>
           </div>
-          {isOwner && (
-            <div className="detail-owner-actions">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={handleToggleAvailability}
-                disabled={isBusy}
-              >
-                {property.is_available ? (
-                  <>
-                    <ToggleRight size={16} /> Mark Unavailable
-                  </>
-                ) : (
-                  <>
-                    <ToggleLeft size={16} /> Mark Available
-                  </>
+
+          <div className="detail-owner-actions">
+            {!isOwner && (
+              <>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${saved ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => {
+                    if (!isAuthenticated) {
+                      navigate('/login', { state: { from: { pathname: `/properties/${property.id}` } } })
+                      return
+                    }
+                    void toggleFavourite(property.id)
+                  }}
+                >
+                  <Heart size={15} fill={saved ? 'currentColor' : 'none'} />
+                  {saved ? 'Saved' : 'Save Favourite'}
+                </button>
+                {isAuthenticated && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setShowReportForm((prev) => !prev)}
+                  >
+                    <Flag size={15} /> Report
+                  </button>
                 )}
-              </button>
-              <Link
-                to={`/properties/${property.id}/edit`}
-                className="btn btn-secondary btn-sm"
-              >
-                <Pencil size={15} /> Edit Listing
-              </Link>
-              <button
-                type="button"
-                className="btn btn-danger btn-sm"
-                onClick={handleDelete}
-                disabled={isBusy}
-              >
-                <Trash2 size={15} /> Delete
-              </button>
-            </div>
-          )}
+              </>
+            )}
+
+            {isOwner && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleToggleAvailability}
+                  disabled={isBusy}
+                >
+                  {property.is_available ? (
+                    <>
+                      <ToggleRight size={16} /> Mark Unavailable
+                    </>
+                  ) : (
+                    <>
+                      <ToggleLeft size={16} /> Mark Available
+                    </>
+                  )}
+                </button>
+                <Link
+                  to={`/properties/${property.id}/edit`}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <Pencil size={15} /> Edit Listing
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={handleDelete}
+                  disabled={isBusy}
+                >
+                  <Trash2 size={15} /> Delete
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {error && (
@@ -262,6 +366,50 @@ export function PropertyDetailPage() {
             <AlertCircle size={18} />
             <span>{error}</span>
           </div>
+        )}
+
+        {reportStatusMsg && (
+          <div className="alert alert-success" role="status">
+            <CheckCircle2 size={18} />
+            <span>{reportStatusMsg}</span>
+          </div>
+        )}
+
+        {showReportForm && (
+          <form className="panel-card space-y-3" onSubmit={handleSubmitReport}>
+            <h2 className="text-base font-bold m-0">Report this listing</h2>
+            <div className="grid gap-3 md:grid-cols-2">
+              <select
+                className="form-control"
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+              >
+                <option value="Misleading information">Misleading information</option>
+                <option value="Incorrect rental price">Incorrect rental price</option>
+                <option value="Property already rented">Property already rented</option>
+                <option value="Inappropriate or duplicate listing">Inappropriate or duplicate listing</option>
+              </select>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Additional details (optional)"
+                value={reportDetails}
+                onChange={(e) => setReportDetails(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowReportForm(false)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-danger btn-sm">
+                Submit Report
+              </button>
+            </div>
+          </form>
         )}
 
         {property.images.length > 0 && activeImage && (
@@ -415,6 +563,81 @@ export function PropertyDetailPage() {
             </dl>
           </section>
         </div>
+
+        {!isOwner && (
+          <section className="panel-card">
+            <h2>
+              <MessageSquare size={19} /> Send Inquiry to Property Owner
+            </h2>
+            {!isAuthenticated ? (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="panel-hint m-0">
+                  Sign in as a customer to message the property owner and track your
+                  inquiry history securely.
+                </p>
+                <Link
+                  to="/login"
+                  state={{ from: { pathname: `/properties/${property.id}` } }}
+                  className="btn btn-primary btn-sm"
+                >
+                  Sign in to inquire
+                </Link>
+              </div>
+            ) : (
+              <form className="space-y-3" onSubmit={handleSendInquiry}>
+                {inquiryError && (
+                  <div className="alert alert-error" role="alert">
+                    <AlertCircle size={18} />
+                    <span>{inquiryError}</span>
+                  </div>
+                )}
+                {inquirySuccess && (
+                  <div className="alert alert-success" role="status">
+                    <CheckCircle2 size={18} />
+                    <span>{inquirySuccess}</span>
+                  </div>
+                )}
+                <div className="grid gap-3 md:grid-cols-3">
+                  <div className="field-group">
+                    <label htmlFor="inq-phone">Contact phone</label>
+                    <input
+                      id="inq-phone"
+                      type="tel"
+                      className="form-control"
+                      placeholder="+94 77 123 4567"
+                      value={inquiryPhone}
+                      onChange={(e) => setInquiryPhone(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="field-group md:col-span-2">
+                    <label htmlFor="inq-msg">Your message</label>
+                    <input
+                      id="inq-msg"
+                      type="text"
+                      className="form-control"
+                      placeholder="Ask about availability, viewing times, or monthly utilities..."
+                      value={inquiryMessage}
+                      onChange={(e) => setInquiryMessage(e.target.value)}
+                      minLength={5}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    disabled={isSendingInquiry}
+                  >
+                    <Send size={15} />
+                    {isSendingInquiry ? 'Sending...' : 'Send Inquiry'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
 
         <section className="panel-card map-comparison-section">
           <div className="panel-header">

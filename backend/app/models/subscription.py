@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum as SAEnum, ForeignKey, Integer, Numeric
+from sqlalchemy import DateTime, Enum as SAEnum, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin
@@ -76,6 +76,8 @@ class Subscription(Base, TimestampMixin):
         server_default="0.00",
         nullable=False,
     )
+    payment_provider: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    payment_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
     starts_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )

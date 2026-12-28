@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import {
   ArrowRight,
   Building2,
   CheckCircle2,
   Compass,
+  Heart,
   MapPin,
   Pencil,
   ToggleLeft,
@@ -11,11 +13,10 @@ import {
   Users,
   XCircle,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import {
-  ACCOMMODATION_TYPE_LABELS,
-  formatLkr,
-} from '../types/property'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/authContextValue'
+import { useFavourites } from '../context/favouritesContextValue'
+import { ACCOMMODATION_TYPE_LABELS, formatLkr } from '../types/property'
 import type { Property } from '../types/property'
 
 interface PropertyCardProps {
@@ -33,6 +34,12 @@ export function PropertyCard({
   onDelete,
   isBusy = false,
 }: PropertyCardProps) {
+  const { isAuthenticated, user } = useAuth()
+  const { isFavourite, toggleFavourite } = useFavourites()
+  const navigate = useNavigate()
+  const [favPending, setFavPending] = useState(false)
+
+  const saved = isFavourite(property.id)
   const visibleFacilities = property.facilities.slice(0, 4)
   const remainingFacilities = Math.max(
     0,
@@ -41,20 +48,56 @@ export function PropertyCard({
   const coverImage =
     property.images.find((img) => img.is_primary) || property.images[0]
 
+  const handleToggleFavourite = async (
+    event: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: { pathname: `/properties/${property.id}` } } })
+      return
+    }
+    setFavPending(true)
+    try {
+      await toggleFavourite(property.id)
+    } finally {
+      setFavPending(false)
+    }
+  }
+
   return (
     <article className="property-card">
-      <Link to={`/properties/${property.id}`} className="property-card-media">
-        {coverImage ? (
-          <img src={coverImage.image_url} alt={property.title} loading="lazy" />
-        ) : (
-          <div className="property-card-placeholder" aria-hidden="true">
-            <Building2 size={28} />
-          </div>
+      <div className="relative">
+        <Link to={`/properties/${property.id}`} className="property-card-media">
+          {coverImage ? (
+            <img src={coverImage.image_url} alt={property.title} loading="lazy" />
+          ) : (
+            <div className="property-card-placeholder" aria-hidden="true">
+              <Building2 size={28} />
+            </div>
+          )}
+          {property.images.length > 1 && (
+            <span className="photo-count-pill">{property.images.length} photos</span>
+          )}
+        </Link>
+
+        {(!user || user.role !== 'owner' || user.id !== property.owner_id) && (
+          <button
+            type="button"
+            className={`absolute top-0 right-0 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border shadow-sm transition ${
+              saved
+                ? 'border-rose-200 bg-rose-50 text-rose-600'
+                : 'border-slate-200 bg-white/95 text-slate-600 hover:text-rose-600'
+            }`}
+            onClick={handleToggleFavourite}
+            disabled={favPending}
+            aria-label={saved ? 'Remove from favourites' : 'Save to favourites'}
+            title={saved ? 'Remove from favourites' : 'Save to favourites'}
+          >
+            <Heart size={16} fill={saved ? 'currentColor' : 'none'} />
+          </button>
         )}
-        {property.images.length > 1 && (
-          <span className="photo-count-pill">{property.images.length} photos</span>
-        )}
-      </Link>
+      </div>
 
       <div className="property-card-top">
         <span className="type-badge">

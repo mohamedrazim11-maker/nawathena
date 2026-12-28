@@ -1,0 +1,205 @@
+import { apiClient } from './api'
+import type { User } from '../types/auth'
+import type {
+  AdminDashboardStats,
+  AdminUserUpdatePayload,
+  Favourite,
+  Inquiry,
+  InquiryCreatePayload,
+  InquiryStatus,
+  OwnerDashboardSummary,
+  PropertyModerationPayload,
+  PropertyReport,
+  ReportStatus,
+  Subscription,
+  SubscriptionCheckoutIntent,
+  SubscriptionStatus,
+  SubscriptionSummary,
+} from '../types/engagement'
+import type { Property, PropertyStatus } from '../types/property'
+
+export const engagementService = {
+  // Favourites
+  async listFavourites(): Promise<Favourite[]> {
+    const res = await apiClient.get<Favourite[]>('/api/v1/favourites')
+    return res.data
+  },
+
+  async listFavouriteIds(): Promise<number[]> {
+    const res = await apiClient.get<{ property_ids: number[] }>(
+      '/api/v1/favourites/ids',
+    )
+    return res.data.property_ids
+  },
+
+  async addFavourite(propertyId: number): Promise<Favourite> {
+    const res = await apiClient.post<Favourite>(`/api/v1/favourites/${propertyId}`)
+    return res.data
+  },
+
+  async removeFavourite(propertyId: number): Promise<void> {
+    await apiClient.delete(`/api/v1/favourites/${propertyId}`)
+  },
+
+  // Inquiries
+  async sendInquiry(payload: InquiryCreatePayload): Promise<Inquiry> {
+    const res = await apiClient.post<Inquiry>('/api/v1/inquiries', payload)
+    return res.data
+  },
+
+  async listMyInquiries(): Promise<Inquiry[]> {
+    const res = await apiClient.get<Inquiry[]>('/api/v1/inquiries/mine')
+    return res.data
+  },
+
+  async listReceivedInquiries(): Promise<Inquiry[]> {
+    const res = await apiClient.get<Inquiry[]>('/api/v1/inquiries/received')
+    return res.data
+  },
+
+  async updateInquiryStatus(
+    inquiryId: number,
+    status: InquiryStatus,
+  ): Promise<Inquiry> {
+    const res = await apiClient.patch<Inquiry>(
+      `/api/v1/inquiries/${inquiryId}/status`,
+      { status },
+    )
+    return res.data
+  },
+
+  // Profile
+  async updateProfile(payload: {
+    full_name?: string
+    phone?: string | null
+  }): Promise<User> {
+    const res = await apiClient.patch<User>('/api/v1/users/me', payload)
+    return res.data
+  },
+
+  // Reports
+  async reportProperty(
+    propertyId: number,
+    payload: { reason: string; details?: string },
+  ): Promise<PropertyReport> {
+    const res = await apiClient.post<PropertyReport>(
+      `/api/v1/properties/${propertyId}/report`,
+      payload,
+    )
+    return res.data
+  },
+
+  // Owner Dashboard & Subscriptions
+  async getOwnerSummary(): Promise<OwnerDashboardSummary> {
+    const res = await apiClient.get<OwnerDashboardSummary>(
+      '/api/v1/properties/owner/summary',
+    )
+    return res.data
+  },
+
+  async getMySubscriptionSummary(): Promise<SubscriptionSummary> {
+    const res = await apiClient.get<SubscriptionSummary>('/api/v1/subscriptions/mine')
+    return res.data
+  },
+
+  async getMySubscriptionHistory(): Promise<Subscription[]> {
+    const res = await apiClient.get<Subscription[]>('/api/v1/subscriptions/history')
+    return res.data
+  },
+
+  async renewSubscription(
+    propertyId: number,
+    months = 1,
+  ): Promise<SubscriptionCheckoutIntent> {
+    const res = await apiClient.post<SubscriptionCheckoutIntent>(
+      '/api/v1/subscriptions/renew',
+      { property_id: propertyId, months },
+    )
+    return res.data
+  },
+
+  async cancelSubscription(subscriptionId: number): Promise<Subscription> {
+    const res = await apiClient.post<Subscription>(
+      `/api/v1/subscriptions/${subscriptionId}/cancel`,
+    )
+    return res.data
+  },
+
+  // Admin
+  async getAdminStats(): Promise<AdminDashboardStats> {
+    const res = await apiClient.get<AdminDashboardStats>('/api/v1/admin/stats')
+    return res.data
+  },
+
+  async adminUpdateUser(
+    userId: number,
+    payload: AdminUserUpdatePayload,
+  ): Promise<User> {
+    const res = await apiClient.patch<User>(`/api/v1/admin/users/${userId}`, payload)
+    return res.data
+  },
+
+  async adminListProperties(status?: PropertyStatus | ''): Promise<Property[]> {
+    const params = status ? { status } : undefined
+    const res = await apiClient.get<Property[]>('/api/v1/admin/properties', {
+      params,
+    })
+    return res.data
+  },
+
+  async adminModerateProperty(
+    propertyId: number,
+    payload: PropertyModerationPayload,
+  ): Promise<Property> {
+    const res = await apiClient.patch<Property>(
+      `/api/v1/admin/properties/${propertyId}/moderate`,
+      payload,
+    )
+    return res.data
+  },
+
+  async adminListReports(status?: ReportStatus | ''): Promise<PropertyReport[]> {
+    const params = status ? { status } : undefined
+    const res = await apiClient.get<PropertyReport[]>('/api/v1/admin/reports', {
+      params,
+    })
+    return res.data
+  },
+
+  async adminUpdateReport(
+    reportId: number,
+    payload: {
+      status: ReportStatus
+      admin_notes?: string
+      property_status?: PropertyStatus
+    },
+  ): Promise<PropertyReport> {
+    const res = await apiClient.patch<PropertyReport>(
+      `/api/v1/admin/reports/${reportId}`,
+      payload,
+    )
+    return res.data
+  },
+
+  async adminListSubscriptions(
+    status?: SubscriptionStatus | '',
+  ): Promise<Subscription[]> {
+    const params = status ? { status } : undefined
+    const res = await apiClient.get<Subscription[]>('/api/v1/admin/subscriptions', {
+      params,
+    })
+    return res.data
+  },
+
+  async adminUpdateSubscriptionStatus(
+    subscriptionId: number,
+    status: SubscriptionStatus,
+    paymentReference?: string,
+  ): Promise<Subscription> {
+    const res = await apiClient.patch<Subscription>(
+      `/api/v1/admin/subscriptions/${subscriptionId}/status`,
+      { status, payment_reference: paymentReference },
+    )
+    return res.data
+  },
+}

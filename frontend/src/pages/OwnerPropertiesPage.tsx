@@ -1,14 +1,23 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AlertCircle, Building2, Plus } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  AlertCircle,
+  Building2,
+  CreditCard,
+  MessageSquare,
+  Plus,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { PropertyCard } from '../components/PropertyCard'
 import { extractApiErrorMessage } from '../services/api'
+import { engagementService } from '../services/engagementService'
 import { propertyService } from '../services/propertyService'
+import type { OwnerDashboardSummary } from '../types/engagement'
 import { ACCOMMODATION_TYPE_OPTIONS } from '../types/property'
 import type { AccommodationType, Property } from '../types/property'
 
 export function OwnerPropertiesPage() {
   const [properties, setProperties] = useState<Property[]>([])
+  const [summary, setSummary] = useState<OwnerDashboardSummary | null>(null)
   const [selectedType, setSelectedType] = useState<AccommodationType | ''>('')
   const [isLoading, setIsLoading] = useState(true)
   const [busyId, setBusyId] = useState<number | null>(null)
@@ -16,21 +25,24 @@ export function OwnerPropertiesPage() {
 
   useEffect(() => {
     let active = true
-    propertyService
-      .listMyProperties({
+    Promise.all([
+      propertyService.listMyProperties({
         accommodation_type: selectedType,
         limit: 100,
         offset: 0,
-      })
-      .then((res) => {
+      }),
+      engagementService.getOwnerSummary(),
+    ])
+      .then(([propsRes, summaryRes]) => {
         if (active) {
           setError(null)
-          setProperties(res.items)
+          setProperties(propsRes.items)
+          setSummary(summaryRes)
         }
       })
       .catch((err) => {
         if (active) {
-          setError(extractApiErrorMessage(err, 'Unable to load your property listings.'))
+          setError(extractApiErrorMessage(err, 'Unable to load owner dashboard.'))
         }
       })
       .finally(() => {
@@ -42,14 +54,14 @@ export function OwnerPropertiesPage() {
     }
   }, [selectedType])
 
-  const stats = useMemo(() => {
-    const availableCount = properties.filter((item) => item.is_available).length
-    return {
-      total: properties.length,
-      available: availableCount,
-      unavailable: properties.length - availableCount,
+  const refreshSummary = async () => {
+    try {
+      const updatedSummary = await engagementService.getOwnerSummary()
+      setSummary(updatedSummary)
+    } catch {
+      // Non-fatal
     }
-  }, [properties])
+  }
 
   const handleToggleAvailability = async (property: Property) => {
     setBusyId(property.id)
@@ -62,6 +74,7 @@ export function OwnerPropertiesPage() {
       setProperties((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item)),
       )
+      await refreshSummary()
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Failed to update availability.'))
     } finally {
@@ -80,6 +93,7 @@ export function OwnerPropertiesPage() {
     try {
       await propertyService.deleteProperty(property.id)
       setProperties((prev) => prev.filter((item) => item.id !== property.id))
+      await refreshSummary()
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Failed to delete property listing.'))
     } finally {
@@ -87,54 +101,92 @@ export function OwnerPropertiesPage() {
     }
   }
 
+  const sub = summary?.subscription_summary
+
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
         <section className="catalog-header">
           <div>
             <span className="eyebrow">Owner Portal</span>
-            <h1>My Property Listings</h1>
+            <h1>Property Owner Dashboard</h1>
             <p>
-              Create, update, toggle availability, and manage your accommodation
-              listings. Only you can modify your own listings.
+              Manage your accommodation listings, availability, Cloudinary photos,
+              customer inquiries, and per-property subscriptions.
             </p>
           </div>
-          <Link to="/properties/new" className="btn btn-primary">
-            <Plus size={18} />
-            Add Property
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/owner/inquiries" className="btn btn-secondary btn-sm">
+              <MessageSquare size={16} /> Inquiries ({summary?.total_inquiries ?? 0})
+            </Link>
+            <Link to="/owner/subscriptions" className="btn btn-secondary btn-sm">
+              <CreditCard size={16} /> Subscriptions
+            </Link>
+            <Link to="/properties/new" className="btn btn-primary btn-sm">
+              <Plus size={16} /> Add Property
+            </Link>
+          </div>
         </section>
 
-        <section className="stats-strip">
+        {/* Owner KPI Grid */}
+        <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           <div className="stat-box">
-            <span>Total listings</span>
-            <strong>{stats.total}</strong>
+            <span>Total properties</span>
+            <strong>{summary?.total_properties ?? properties.length}</strong>
           </div>
           <div className="stat-box">
-            <span>Available</span>
-            <strong>{stats.available}</strong>
+            <span>Active properties</span>
+            <strong className="text-[#047857]">{summary?.active_properties ?? 0}</strong>
+          </div>
+          <div className="stat-box">
+            <span>Pending approval</span>
+            <strong className="text-[#b45309]">{summary?.pending_approval_properties ?? 0}</strong>
           </div>
           <div className="stat-box">
             <span>Unavailable</span>
-            <strong>{stats.unavailable}</strong>
+            <strong className="text-slate-600">{summary?.unavailable_properties ?? 0}</strong>
           </div>
-          <div className="stat-filter">
-            <label htmlFor="owner-type-filter">Filter by type</label>
-            <select
-              id="owner-type-filter"
-              value={selectedType}
-              onChange={(e) =>
-                setSelectedType(e.target.value as AccommodationType | '')
-              }
-            >
-              <option value="">All accommodation types</option>
-              {ACCOMMODATION_TYPE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+          <Link to="/owner/inquiries" className="stat-box no-underline hover:border-[#0f766e]">
+            <span>Customer inquiries</span>
+            <strong>
+              {summary?.total_inquiries ?? 0}
+              {(summary?.unread_inquiries ?? 0) > 0 && (
+                <small className="ml-1.5 text-xs font-semibold text-[#0f766e]">
+                  ({summary?.unread_inquiries} new)
+                </small>
+              )}
+            </strong>
+          </Link>
+          <Link to="/owner/subscriptions" className="stat-box no-underline hover:border-[#0f766e]">
+            <span>Subscription status</span>
+            <strong className="text-sm leading-snug">
+              {sub
+                ? `${sub.trial} Trial · ${sub.active} Active · ${sub.expired} Expired`
+                : 'Loading...'}
+            </strong>
+          </Link>
+        </section>
+
+        <section className="panel-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-sm text-slate-600">
+            Filter your listings by accommodation category or jump directly to edit
+            details and manage photos.
           </div>
+          <select
+            aria-label="Filter by accommodation type"
+            className="form-control sm:w-64"
+            value={selectedType}
+            onChange={(e) =>
+              setSelectedType(e.target.value as AccommodationType | '')
+            }
+          >
+            <option value="">All accommodation types</option>
+            {ACCOMMODATION_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </section>
 
         {error && (
@@ -155,7 +207,7 @@ export function OwnerPropertiesPage() {
             <h2>You have not added any properties yet</h2>
             <p>
               Publish your first boarding room, annex, apartment, house, hostel, or
-              guest house listing to start receiving inquiries.
+              guest house listing — your first 3 months are completely free.
             </p>
             <Link to="/properties/new" className="btn btn-primary btn-sm">
               <Plus size={16} /> Add your first property
@@ -164,14 +216,23 @@ export function OwnerPropertiesPage() {
         ) : (
           <section className="property-grid" aria-label="My property listings">
             {properties.map((property) => (
-              <PropertyCard
-                key={property.id}
-                property={property}
-                showOwnerActions
-                isBusy={busyId === property.id}
-                onToggleAvailability={handleToggleAvailability}
-                onDelete={handleDelete}
-              />
+              <div key={property.id} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs px-1">
+                  <span className="text-slate-500">
+                    Moderation: <strong className="uppercase">{property.status}</strong>
+                  </span>
+                  <Link to={`/properties/${property.id}/edit`} className="font-semibold">
+                    Manage photos
+                  </Link>
+                </div>
+                <PropertyCard
+                  property={property}
+                  showOwnerActions
+                  isBusy={busyId === property.id}
+                  onToggleAvailability={handleToggleAvailability}
+                  onDelete={handleDelete}
+                />
+              </div>
             ))}
           </section>
         )}
