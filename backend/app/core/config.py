@@ -1,0 +1,66 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    """Application configuration loaded from environment variables and .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=(BASE_DIR / ".env", ".env"),
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
+    APP_NAME: str = "Nawathena"
+    APP_ENV: str = "development"
+    DEBUG: bool = False
+
+    POSTGRES_HOST: str = "localhost"
+    POSTGRES_PORT: int = 5432
+    POSTGRES_USER: str = "nawathena"
+    POSTGRES_PASSWORD: str = "nawathena_password"
+    POSTGRES_DB: str = "nawathena"
+
+    DATABASE_URL: str | None = None
+    DATABASE_ECHO: bool = False
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_PRE_PING: bool = True
+
+    SECRET_KEY: str = "change-me-to-a-secure-random-secret-key"
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
+    @property
+    def sqlalchemy_database_uri(self) -> str:
+        """Return the SQLAlchemy database URI using the psycopg3 driver."""
+        if self.DATABASE_URL:
+            if self.DATABASE_URL.startswith("postgresql://"):
+                return self.DATABASE_URL.replace(
+                    "postgresql://", "postgresql+psycopg://", 1
+                )
+            return self.DATABASE_URL
+
+        return URL.create(
+            drivername="postgresql+psycopg",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()
+
+
+settings = get_settings()
