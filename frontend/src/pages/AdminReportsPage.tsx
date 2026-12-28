@@ -1,0 +1,158 @@
+import { useEffect, useState } from 'react'
+import { AlertCircle, ArrowLeft, CheckCircle2, Flag, XCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { extractApiErrorMessage } from '../services/api'
+import { engagementService } from '../services/engagementService'
+import type { PropertyReport, ReportStatus } from '../types/engagement'
+
+export function AdminReportsPage() {
+  const [reports, setReports] = useState<PropertyReport[]>([])
+  const [statusFilter, setStatusFilter] = useState<ReportStatus | ''>('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [busyId, setBusyId] = useState<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    engagementService
+      .adminListReports(statusFilter)
+      .then((data) => {
+        if (active) {
+          setError(null)
+          setReports(data)
+        }
+      })
+      .catch((err) => {
+        if (active) setError(extractApiErrorMessage(err, 'Unable to load reports.'))
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [statusFilter])
+
+  const handleResolve = async (
+    reportId: number,
+    nextStatus: ReportStatus,
+    rejectListing = false,
+  ) => {
+    setBusyId(reportId)
+    setError(null)
+    try {
+      const updated = await engagementService.adminUpdateReport(reportId, {
+        status: nextStatus,
+        property_status: rejectListing ? 'rejected' : undefined,
+        admin_notes: rejectListing
+          ? 'Listing rejected after report review.'
+          : undefined,
+      })
+      setReports((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      )
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Failed to update report.'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <main className="catalog-page">
+      <div className="container catalog-stack">
+        <Link to="/admin/dashboard" className="back-link">
+          <ArrowLeft size={16} /> Back to Admin Dashboard
+        </Link>
+
+        <section className="catalog-header">
+          <div>
+            <span className="eyebrow">Administrator Console</span>
+            <h1>Reported Listings Management</h1>
+            <p>Review user-submitted reports and take moderation action when needed.</p>
+          </div>
+          <select
+            aria-label="Filter reports by status"
+            className="form-control sm:w-52"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as ReportStatus | '')}
+          >
+            <option value="">All reports</option>
+            <option value="open">Open</option>
+            <option value="reviewed">Reviewed</option>
+            <option value="resolved">Resolved</option>
+            <option value="dismissed">Dismissed</option>
+          </select>
+        </section>
+
+        {error && (
+          <div className="alert alert-error" role="alert">
+            <AlertCircle size={18} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {isLoading ? (
+          <div className="page-loading" role="status">
+            <div className="spinner" aria-hidden="true" />
+            <p>Loading reported listings...</p>
+          </div>
+        ) : reports.length === 0 ? (
+          <section className="empty-state">
+            <Flag size={32} aria-hidden="true" />
+            <h2>No reported listings</h2>
+            <p>Everything looks clean! There are no reports matching this filter.</p>
+          </section>
+        ) : (
+          <div className="space-y-3">
+            {reports.map((rep) => (
+              <article key={rep.id} className="panel-card space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <Link to={`/properties/${rep.property_id}`} className="font-bold text-slate-900">
+                      {rep.property?.title || `Property #${rep.property_id}`}
+                    </Link>
+                    <div className="text-xs text-slate-500">
+                      Reason: <strong>{rep.reason}</strong> · Reported{' '}
+                      {new Date(rep.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                  <span className="role-pill role-pill--admin">{rep.status}</span>
+                </div>
+
+                {rep.details && <p className="text-sm text-slate-700 m-0">{rep.details}</p>}
+
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={busyId === rep.id}
+                    onClick={() => handleResolve(rep.id, 'resolved', false)}
+                  >
+                    <CheckCircle2 size={14} /> Mark Resolved
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    disabled={busyId === rep.id}
+                    onClick={() => handleResolve(rep.id, 'resolved', true)}
+                  >
+                    <XCircle size={14} /> Resolve &amp; Reject Listing
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={busyId === rep.id}
+                    onClick={() => handleResolve(rep.id, 'dismissed', false)}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    </main>
+  )
+}
