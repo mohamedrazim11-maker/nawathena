@@ -1,10 +1,7 @@
 import { useState } from 'react'
 import {
   Building2,
-  Compass,
-  Heart,
   LogOut,
-  Menu,
   MessageSquare,
   ShieldCheck,
   UserCircle2,
@@ -35,16 +32,10 @@ export function Navbar() {
   const isActive = (path: string) => location.pathname === path
 
   return (
-    <header className="site-header">
+    <header className={`site-header ${isActive('/') ? 'is-home' : ''}`}>
       <div className="container header-inner">
         <Link to="/" className="brand" onClick={() => setMobileOpen(false)}>
-          <span className="brand-mark" aria-hidden="true">
-            <Building2 size={20} />
-          </span>
-          <span className="brand-text">
-            <strong>Nawathena</strong>
-            <small>නවාතැන</small>
-          </span>
+          <img className="brand-logo" src="/assets/logos/navbar_logo.png" alt="Nawathena නවාතැන" />
         </Link>
 
         <button
@@ -54,30 +45,36 @@ export function Navbar() {
           aria-label="Toggle navigation menu"
           aria-expanded={mobileOpen}
         >
-          {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+          {mobileOpen ? <X size={20} /> : <img className="nav-icon" src="/assets/navbar/menu.png" alt="" />}
         </button>
 
         <nav
           className="hidden md:flex items-center gap-1.5 flex-wrap"
           aria-label="Main navigation"
         >
+          <Link to="/" className={`nav-link ${isActive('/') ? 'is-active' : ''}`}>
+            <img className="nav-icon" src="/assets/navbar/home.png" alt="" />
+            <span>Home</span>
+          </Link>
           <Link
             to="/properties"
             className={`nav-link ${location.pathname.startsWith('/properties') && location.pathname !== '/properties/new' ? 'is-active' : ''}`}
           >
-            <Compass size={16} />
+            <img className="nav-icon" src="/assets/navbar/browse.png" alt="" />
             <span>Browse</span>
           </Link>
           <Link
             to="/about"
             className={`nav-link ${isActive('/about') ? 'is-active' : ''}`}
           >
-            <span>About</span>
+            <img className="nav-icon" src="/assets/navbar/about_us.png" alt="" />
+            <span>About Us</span>
           </Link>
           <Link
             to="/contact"
             className={`nav-link ${isActive('/contact') ? 'is-active' : ''}`}
           >
+            <img className="nav-icon" src="/assets/navbar/contact.png" alt="" />
             <span>Contact</span>
           </Link>
 
@@ -89,7 +86,7 @@ export function Navbar() {
                     to="/customer/favourites"
                     className={`nav-link ${isActive('/customer/favourites') ? 'is-active' : ''}`}
                   >
-                    <Heart size={15} />
+                    <img className="nav-icon" src="/assets/navbar/favorites.png" alt="" />
                     <span>Favourites</span>
                   </Link>
                   <Link
@@ -172,14 +169,19 @@ export function Navbar() {
             </>
           ) : (
             <>
+              <Link to="/customer/favourites" className="nav-link" aria-label="Favourites">
+                <img className="nav-icon" src="/assets/navbar/favorites.png" alt="" />
+              </Link>
               <Link
                 to="/login"
                 className={`nav-link ${isActive('/login') ? 'is-active' : ''}`}
               >
-                Sign in
+                <img className="nav-icon" src="/assets/navbar/login.png" alt="" />
+                Login
               </Link>
               <Link to="/register" className="btn btn-primary btn-sm">
-                Create account
+                <img className="nav-icon" src="/assets/navbar/login.png" alt="" />
+                Register
               </Link>
             </>
           )}

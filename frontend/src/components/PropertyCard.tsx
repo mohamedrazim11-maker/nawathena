@@ -25,6 +25,7 @@ interface PropertyCardProps {
   onToggleAvailability?: (property: Property) => void
   onDelete?: (property: Property) => void
   isBusy?: boolean
+  variant?: 'default' | 'featured'
 }
 
 export function PropertyCard({
@@ -33,6 +34,7 @@ export function PropertyCard({
   onToggleAvailability,
   onDelete,
   isBusy = false,
+  variant = 'default',
 }: PropertyCardProps) {
   const { isAuthenticated, user } = useAuth()
   const { isFavourite, toggleFavourite } = useFavourites()
@@ -65,6 +67,58 @@ export function PropertyCard({
     }
   }
 
+  if (variant === 'featured') {
+    return (
+      <article className="nw-card">
+        <Link to={`/properties/${property.id}`} className="nw-card-media">
+          {coverImage ? (
+            <img src={coverImage.image_url} alt={property.title} loading="lazy" />
+          ) : (
+            <img className="nw-card-empty" src="/assets/logos/app_icon.png" alt="" />
+          )}
+        </Link>
+        {(!user || user.role !== 'owner' || user.id !== property.owner_id) && (
+          <button
+            type="button"
+            className={`nw-card-fav ${saved ? 'is-saved' : ''}`}
+            onClick={handleToggleFavourite}
+            disabled={favPending}
+            aria-label={saved ? 'Remove from favourites' : 'Save to favourites'}
+          >
+            <Heart size={18} fill={saved ? 'currentColor' : 'none'} />
+          </button>
+        )}
+        <span className={`availability-badge nw-card-status ${property.is_available ? 'is-available' : 'is-unavailable'}`}>
+          {property.is_available ? 'Available' : 'Unavailable'}
+        </span>
+        <div className="nw-card-body">
+          <div>
+            <h3><Link to={`/properties/${property.id}`}>{property.title}</Link></h3>
+            <p>
+              <img src="/assets/utility/location.png" alt="" />
+              {property.town}, {property.district}
+            </p>
+          </div>
+          <div className="nw-card-price">
+            <strong>{formatLkr(property.monthly_rent)}</strong>
+            <span>/ month</span>
+          </div>
+        </div>
+        <ul className="nw-card-meta">
+          {property.max_occupants !== null && (
+            <li><img src="/assets/utility/beds.png" alt="" /> Max {property.max_occupants}</li>
+          )}
+          {visibleFacilities.slice(0, 2).map((facility) => (
+            <li key={facility}>
+              {facility === 'Wi-Fi' && <img src="/assets/utility/wifi.png" alt="" />}
+              {facility}
+            </li>
+          ))}
+        </ul>
+      </article>
+    )
+  }
+
   return (
     <article className="property-card">
       <div className="relative">
@@ -84,11 +138,10 @@ export function PropertyCard({
         {(!user || user.role !== 'owner' || user.id !== property.owner_id) && (
           <button
             type="button"
-            className={`absolute top-0 right-0 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border shadow-sm transition ${
-              saved
+            className={`absolute top-0 right-0 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border shadow-sm transition ${saved
                 ? 'border-rose-200 bg-rose-50 text-rose-600'
                 : 'border-slate-200 bg-white/95 text-slate-600 hover:text-rose-600'
-            }`}
+              }`}
             onClick={handleToggleFavourite}
             disabled={favPending}
             aria-label={saved ? 'Remove from favourites' : 'Save to favourites'}
@@ -104,9 +157,8 @@ export function PropertyCard({
           {ACCOMMODATION_TYPE_LABELS[property.accommodation_type]}
         </span>
         <span
-          className={`availability-badge ${
-            property.is_available ? 'is-available' : 'is-unavailable'
-          }`}
+          className={`availability-badge ${property.is_available ? 'is-available' : 'is-unavailable'
+            }`}
         >
           {property.is_available ? (
             <>
