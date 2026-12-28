@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import (
@@ -36,8 +36,14 @@ def update_current_user(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> User:
-    """Allow any authenticated user to update their name or phone number."""
+    """Allow any authenticated user to update their name and contact numbers."""
     update_data = payload.model_dump(exclude_unset=True)
+    effective_phone = update_data.get("phone", current_user.phone)
+    if current_user.role.value == "owner" and not effective_phone:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Property owners must provide a mobile number.",
+        )
     for field_name, value in update_data.items():
         setattr(current_user, field_name, value)
     db.add(current_user)

@@ -10,6 +10,10 @@ from app.database.connection import get_db
 from app.models.user import User, UserRole
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
+optional_oauth2_scheme = OAuth2PasswordBearer(
+    tokenUrl="/api/v1/auth/token",
+    auto_error=False,
+)
 
 
 def get_current_user(
@@ -46,6 +50,39 @@ def get_current_active_user(
             detail="This user account has been deactivated.",
         )
     return current_user
+
+
+def get_optional_current_active_user(
+    db: Session = Depends(get_db),
+    token: str | None = Depends(optional_oauth2_scheme),
+) -> User | None:
+    """Resolve an optional visitor identity for public contact tracking."""
+    if token is None:
+        return None
+
+    try:
+        payload = decode_access_token(token)
+        user_id = int(payload.get("sub", ""))
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate authentication credentials.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user = db.execute(select(User).where(User.id == user_id)).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate authentication credentials.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This user account has been deactivated.",
+        )
+    return user
 
 
 def require_roles(*allowed_roles: UserRole) -> Callable[..., User]:

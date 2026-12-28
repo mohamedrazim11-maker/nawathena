@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models.inquiry import InquiryStatus
+from app.models.contact_interaction import ContactMethod
 from app.models.property import PropertyStatus
 from app.models.report import ReportStatus
 from app.models.subscription import SubscriptionPlan, SubscriptionStatus
@@ -19,6 +20,8 @@ class UserProfileUpdateRequest(BaseModel):
 
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     phone: str | None = Field(default=None, max_length=20)
+    secondary_phone: str | None = Field(default=None, max_length=20)
+    whatsapp_phone: str | None = Field(default=None, max_length=20)
 
     @field_validator("full_name")
     @classmethod
@@ -30,10 +33,23 @@ class UserProfileUpdateRequest(BaseModel):
             raise ValueError("Full name must be at least 2 characters long.")
         return cleaned
 
-    @field_validator("phone")
+    @field_validator("phone", "secondary_phone", "whatsapp_phone")
     @classmethod
     def clean_phone(cls, value: str | None) -> str | None:
         return normalize_phone_number(value)
+
+
+class ContactInteractionRequest(BaseModel):
+    """Select a property owner's available contact method."""
+
+    method: ContactMethod
+
+
+class ContactInteractionResponse(BaseModel):
+    """Logged contact action and the destination URL to open."""
+
+    method: ContactMethod
+    url: str
 
 
 class FavouriteResponse(BaseModel):

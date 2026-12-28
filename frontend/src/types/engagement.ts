@@ -2,6 +2,7 @@ import type { Property, PropertyStatus } from './property'
 import type { User, UserRole } from './auth'
 
 export type InquiryStatus = 'new' | 'read' | 'replied' | 'archived'
+export type ContactMethod = 'call' | 'secondary_call' | 'whatsapp'
 export type ReportStatus = 'open' | 'reviewed' | 'resolved' | 'dismissed'
 export type SubscriptionPlan = 'free_trial' | 'standard' | 'featured' | 'premium'
 export type SubscriptionStatus =
@@ -52,6 +53,11 @@ export interface InquiryCreatePayload {
   sender_email?: string
   sender_phone?: string
   message: string
+}
+
+export interface ContactInteraction {
+  method: ContactMethod
+  url: string
 }
 
 export interface PropertyReport {

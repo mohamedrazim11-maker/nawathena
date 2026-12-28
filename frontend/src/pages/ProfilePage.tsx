@@ -9,6 +9,8 @@ export function ProfilePage() {
   const { user, refreshUser } = useAuth()
   const [fullName, setFullName] = useState(user?.full_name || '')
   const [phone, setPhone] = useState(user?.phone || '')
+  const [secondaryPhone, setSecondaryPhone] = useState(user?.secondary_phone || '')
+  const [whatsappPhone, setWhatsappPhone] = useState(user?.whatsapp_phone || '')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -24,6 +26,8 @@ export function ProfilePage() {
       await engagementService.updateProfile({
         full_name: fullName.trim(),
         phone: phone.trim() || null,
+        secondary_phone: secondaryPhone.trim() || null,
+        whatsapp_phone: whatsappPhone.trim() || null,
       })
       await refreshUser()
       setSuccess('Your profile has been updated.')
@@ -40,7 +44,9 @@ export function ProfilePage() {
         <section className="space-y-1">
           <span className="eyebrow">Account Settings</span>
           <h1 className="text-3xl font-bold text-slate-900 m-0">Profile Management</h1>
-          <p className="text-slate-600 m-0">Update your display name and contact phone number.</p>
+          <p className="text-slate-600 m-0">
+            Update your display name and contact phone numbers.
+          </p>
         </section>
 
         <section className="panel-card space-y-4">
@@ -91,7 +97,9 @@ export function ProfilePage() {
             </div>
 
             <div className="field-group">
-              <label htmlFor="prof-phone">Phone number</label>
+              <label htmlFor="prof-phone">
+                {user.role === 'owner' ? 'Mobile number' : 'Phone number'}
+              </label>
               <input
                 id="prof-phone"
                 type="tel"
@@ -99,8 +107,46 @@ export function ProfilePage() {
                 placeholder="+94 77 123 4567"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
+                required={user.role === 'owner'}
               />
             </div>
+
+            {user.role === 'owner' && (
+              <>
+                <div className="field-group">
+                  <label htmlFor="prof-secondary-phone">
+                    Secondary number (optional)
+                  </label>
+                  <input
+                    id="prof-secondary-phone"
+                    type="tel"
+                    className="form-control"
+                    placeholder="+94 77 987 6543"
+                    value={secondaryPhone}
+                    onChange={(e) => setSecondaryPhone(e.target.value)}
+                  />
+                </div>
+                <div className="field-group">
+                  <label htmlFor="prof-whatsapp-phone">
+                    WhatsApp number (optional)
+                  </label>
+                  <input
+                    id="prof-whatsapp-phone"
+                    type="tel"
+                    className="form-control"
+                    placeholder="+94 77 123 4567"
+                    value={whatsappPhone}
+                    onChange={(e) => setWhatsappPhone(e.target.value)}
+                    disabled={!phone.trim()}
+                  />
+                  {!phone.trim() && (
+                    <span className="field-hint">
+                      Enter a mobile number first to add WhatsApp.
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
 
             <div className="flex justify-end">
               <button type="submit" className="btn btn-primary btn-sm" disabled={isSaving}>

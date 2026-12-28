@@ -34,8 +34,9 @@ class PropertyOwnerSummary(BaseModel):
 
     id: int
     full_name: str
-    email: str
-    phone: str | None
+    has_mobile_number: bool
+    has_secondary_number: bool
+    has_whatsapp_number: bool
 
 
 class PropertyImageResponse(BaseModel):

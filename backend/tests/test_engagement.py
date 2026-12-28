@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.core.security import hash_password
 from app.database.connection import SessionLocal, engine, get_db
 from app.main import app
+from app.models.contact_interaction import ContactInteraction
 from app.models.subscription import Subscription
 from app.models.user import User, UserRole
 
@@ -188,6 +189,60 @@ class TestEngagementDashboardsAndSubscriptions(unittest.TestCase):
             headers={"Authorization": f"Bearer {self.customer1_token}"},
         )
         self.assertEqual(del_fav.status_code, 204)
+
+    def test_owner_contact_methods_are_logged_before_redirect(self) -> None:
+        owner = self.db.execute(
+            select(User).where(User.email == "eng.owner@nawathena.lk")
+        ).scalar_one()
+        owner.secondary_phone = "+94779999999"
+        owner.whatsapp_phone = "0761234567"
+        self.db.add(owner)
+        self.db.commit()
+
+        whatsapp_res = self.client.post(
+            f"/api/v1/properties/{self.property_id}/contact",
+            json={"method": "whatsapp"},
+        )
+        self.assertEqual(whatsapp_res.status_code, 201, whatsapp_res.text)
+        self.assertIn("https://wa.me/94761234567?", whatsapp_res.json()["url"])
+        self.assertIn("Nawathena", whatsapp_res.json()["url"])
+
+        call_res = self.client.post(
+            f"/api/v1/properties/{self.property_id}/contact",
+            headers={"Authorization": f"Bearer {self.customer1_token}"},
+            json={"method": "call"},
+        )
+        self.assertEqual(call_res.status_code, 201, call_res.text)
+        self.assertEqual(call_res.json()["url"], "tel:+94771111111")
+
+        secondary_call_res = self.client.post(
+            f"/api/v1/properties/{self.property_id}/contact",
+            json={"method": "secondary_call"},
+        )
+        self.assertEqual(secondary_call_res.status_code, 201)
+        self.assertEqual(secondary_call_res.json()["url"], "tel:+94779999999")
+
+        interactions = list(
+            self.db.execute(
+                select(ContactInteraction)
+                .where(ContactInteraction.property_id == self.property_id)
+                .order_by(ContactInteraction.id)
+            ).scalars()
+        )
+        self.assertEqual([item.method.value for item in interactions], [
+            "whatsapp",
+            "call",
+            "secondary_call",
+        ])
+        self.assertEqual(interactions[0].visitor_id, None)
+        self.assertIsNotNone(interactions[1].visitor_id)
+        self.assertEqual(interactions[0].target_phone, "0761234567")
+
+        invalid_method = self.client.post(
+            f"/api/v1/properties/{self.property_id}/contact",
+            json={"method": "email"},
+        )
+        self.assertEqual(invalid_method.status_code, 422)
 
     def test_subscription_trial_renewal_expiry_and_owner_dashboard(self) -> None:
         # Newly created property automatically gets a 3-month free trial

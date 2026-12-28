@@ -32,6 +32,7 @@ class TestLocationsAndPostGISSearch(unittest.TestCase):
             json={
                 "full_name": "Map Test Owner",
                 "email": "map.owner@nawathena.lk",
+                "phone": "+94771234567",
                 "password": "OwnerPass1",
                 "role": "owner",
             },

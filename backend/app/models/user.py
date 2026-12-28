@@ -32,6 +32,8 @@ class User(Base, TimestampMixin):
         String(255), unique=True, index=True, nullable=False
     )
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    secondary_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    whatsapp_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[UserRole] = mapped_column(
         SAEnum(
@@ -65,3 +67,15 @@ class User(Base, TimestampMixin):
         back_populates="owner",
         cascade="all, delete-orphan",
     )
+
+    @property
+    def has_mobile_number(self) -> bool:
+        return bool(self.phone)
+
+    @property
+    def has_secondary_number(self) -> bool:
+        return bool(self.secondary_phone)
+
+    @property
+    def has_whatsapp_number(self) -> bool:
+        return bool(self.whatsapp_phone)

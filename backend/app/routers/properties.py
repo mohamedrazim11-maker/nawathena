@@ -1,16 +1,24 @@
 from decimal import Decimal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.dependencies import get_current_active_user, require_owner
+from app.core.dependencies import (
+    get_current_active_user,
+    get_optional_current_active_user,
+    require_owner,
+)
 from app.database.connection import get_db
+from app.models.contact_interaction import ContactInteraction, ContactMethod
 from app.models.inquiry import Inquiry, InquiryStatus
 from app.models.property import AccommodationType, Property, PropertyStatus
 from app.models.report import PropertyReport, ReportStatus
 from app.models.user import User
 from app.schemas.engagement import (
+    ContactInteractionRequest,
+    ContactInteractionResponse,
     OwnerDashboardSummary,
     PropertyReportCreateRequest,
     PropertyReportResponse,
@@ -33,6 +41,73 @@ from app.services.property_service import (
 from app.services.subscription_service import get_owner_subscription_summary
 
 router = APIRouter(prefix="/api/v1/properties", tags=["Properties"])
+
+
+def _whatsapp_phone_digits(phone: str) -> str:
+    """Convert Sri Lankan local-format numbers to WhatsApp's international format."""
+    digits = "".join(character for character in phone if character.isdigit())
+    if phone.startswith("+"):
+        return digits
+    if digits.startswith("0"):
+        return f"94{digits[1:]}"
+    return digits
+
+
+@router.post(
+    "/{property_id}/contact",
+    response_model=ContactInteractionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Log and start a call or WhatsApp contact with a property owner",
+)
+def contact_property_owner(
+    property_id: int,
+    payload: ContactInteractionRequest,
+    current_user: User | None = Depends(get_optional_current_active_user),
+    db: Session = Depends(get_db),
+) -> ContactInteractionResponse:
+    """Record the visitor's chosen contact action and return its destination URL."""
+    prop = get_property_or_404(db, property_id)
+    if current_user is not None and current_user.id == prop.owner_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot contact yourself through your own listing.",
+        )
+
+    owner = prop.owner
+    if payload.method == ContactMethod.CALL:
+        target_phone = owner.phone
+    elif payload.method == ContactMethod.SECONDARY_CALL:
+        target_phone = owner.secondary_phone
+    else:
+        target_phone = owner.whatsapp_phone
+
+    if not target_phone:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The owner has not provided that contact method.",
+        )
+
+    interaction = ContactInteraction(
+        property_id=prop.id,
+        visitor_id=current_user.id if current_user else None,
+        method=payload.method,
+        target_phone=target_phone,
+    )
+    db.add(interaction)
+    db.commit()
+
+    if payload.method == ContactMethod.WHATSAPP:
+        message = quote(
+            f"Hi, I'm interested in your listing \"{prop.title}\" on Nawathena. "
+            "Is it still available?"
+        )
+        destination = (
+            f"https://wa.me/{_whatsapp_phone_digits(target_phone)}?text={message}"
+        )
+    else:
+        destination = f"tel:{target_phone}"
+
+    return ContactInteractionResponse(method=payload.method, url=destination)
 
 
 @router.get(

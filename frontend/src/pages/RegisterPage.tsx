@@ -29,6 +29,8 @@ export function RegisterPage() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  const [secondaryPhone, setSecondaryPhone] = useState('')
+  const [whatsappPhone, setWhatsappPhone] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -67,6 +69,14 @@ export function RegisterPage() {
       setError('Please enter a valid email address.')
       return
     }
+    if (role === 'owner' && !trimmedPhone) {
+      setError('Property owners must provide a mobile number.')
+      return
+    }
+    if (role === 'owner' && whatsappPhone.trim() && !trimmedPhone) {
+      setError('A mobile number is required when providing a WhatsApp number.')
+      return
+    }
     if (!isPasswordStrong) {
       setError(
         'Password must be at least 8 characters and include uppercase, lowercase, and a number.',
@@ -84,6 +94,8 @@ export function RegisterPage() {
         full_name: trimmedName,
         email: trimmedEmail,
         phone: trimmedPhone || null,
+        secondary_phone: role === 'owner' ? secondaryPhone.trim() || null : null,
+        whatsapp_phone: role === 'owner' ? whatsappPhone.trim() || null : null,
         password,
         role,
       })
@@ -207,7 +219,9 @@ export function RegisterPage() {
               </div>
 
               <div className="field-group">
-                <label htmlFor="register-phone">Phone (optional)</label>
+                <label htmlFor="register-phone">
+                  {role === 'owner' ? 'Mobile number' : 'Phone (optional)'}
+                </label>
                 <div className="input-wrapper">
                   <Phone size={18} className="input-icon" aria-hidden="true" />
                   <input
@@ -218,10 +232,54 @@ export function RegisterPage() {
                     placeholder="+94 77 123 4567"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
+                    required={role === 'owner'}
                   />
                 </div>
               </div>
             </div>
+
+            {role === 'owner' && (
+              <div className="field-row">
+                <div className="field-group">
+                  <label htmlFor="register-secondary-phone">
+                    Secondary number (optional)
+                  </label>
+                  <div className="input-wrapper">
+                    <Phone size={18} className="input-icon" aria-hidden="true" />
+                    <input
+                      id="register-secondary-phone"
+                      name="secondary_phone"
+                      type="tel"
+                      placeholder="+94 77 987 6543"
+                      value={secondaryPhone}
+                      onChange={(e) => setSecondaryPhone(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="register-whatsapp-phone">
+                    WhatsApp number (optional)
+                  </label>
+                  <div className="input-wrapper">
+                    <Phone size={18} className="input-icon" aria-hidden="true" />
+                    <input
+                      id="register-whatsapp-phone"
+                      name="whatsapp_phone"
+                      type="tel"
+                      placeholder="+94 77 123 4567"
+                      value={whatsappPhone}
+                      onChange={(e) => setWhatsappPhone(e.target.value)}
+                      disabled={!phone.trim()}
+                    />
+                  </div>
+                  {!phone.trim() && (
+                    <span className="field-hint">
+                      Enter a mobile number first to add WhatsApp.
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="field-group">
               <label htmlFor="register-password">Password</label>

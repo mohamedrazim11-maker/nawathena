@@ -71,6 +71,7 @@ class TestDatabaseSetup(unittest.TestCase):
             "landmarks",
             "favourites",
             "inquiries",
+            "contact_interactions",
             "subscriptions",
         }
         self.assertTrue(

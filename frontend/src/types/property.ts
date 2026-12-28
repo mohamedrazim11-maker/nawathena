@@ -17,8 +17,9 @@ export type PropertyStatus = 'pending' | 'approved' | 'rejected' | 'archived'
 export interface PropertyOwnerSummary {
   id: number
   full_name: string
-  email: string
-  phone: string | null
+  has_mobile_number: boolean
+  has_secondary_number: boolean
+  has_whatsapp_number: boolean
 }
 
 export interface PropertyImage {

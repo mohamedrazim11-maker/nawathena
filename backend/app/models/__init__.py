@@ -1,5 +1,6 @@
 from app.database.base import Base
 from app.models.favourite import Favourite
+from app.models.contact_interaction import ContactInteraction, ContactMethod
 from app.models.inquiry import Inquiry, InquiryStatus
 from app.models.landmark import Landmark, LandmarkCategory
 from app.models.property import AccommodationType, Property, PropertyStatus
@@ -23,6 +24,8 @@ __all__ = [
     "Landmark",
     "LandmarkCategory",
     "Favourite",
+    "ContactInteraction",
+    "ContactMethod",
     "Inquiry",
     "InquiryStatus",
     "PropertyReport",

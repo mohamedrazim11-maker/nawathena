@@ -7,6 +7,8 @@ export interface User {
   full_name: string
   email: string
   phone: string | null
+  secondary_phone: string | null
+  whatsapp_phone: string | null
   role: UserRole
   is_active: boolean
   is_verified: boolean
@@ -30,6 +32,8 @@ export interface RegisterPayload {
   full_name: string
   email: string
   phone?: string | null
+  secondary_phone?: string | null
+  whatsapp_phone?: string | null
   password: string
   role: PublicRegistrationRole
 }
@@ -38,6 +42,8 @@ export interface AdminCreateUserPayload {
   full_name: string
   email: string
   phone?: string | null
+  secondary_phone?: string | null
+  whatsapp_phone?: string | null
   password: string
   role: UserRole
   is_verified?: boolean

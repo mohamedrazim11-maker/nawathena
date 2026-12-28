@@ -32,6 +32,7 @@ class TestPropertySearch(unittest.TestCase):
             json={
                 "full_name": "Search Test Owner",
                 "email": "search.owner@nawathena.lk",
+                "phone": "+94771234567",
                 "password": "OwnerPass1",
                 "role": "owner",
             },

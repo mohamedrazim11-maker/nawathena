@@ -1,6 +1,9 @@
 # Python
 __pycache__/
 *.py[cod]
+
+.env.*
+!.env.example
 venv/
 .env
 .pytest_cache/

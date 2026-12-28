@@ -1,6 +1,13 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from app.models.user import UserRole
 from app.utils.validators import normalize_phone_number, validate_password_strength
@@ -43,6 +50,24 @@ class UserRegisterRequest(UserBase):
     def check_password_strength(cls, value: str) -> str:
         return validate_password_strength(value)
 
+    @model_validator(mode="after")
+    def validate_owner_contact(self) -> "UserRegisterRequest":
+        if self.role == UserRole.OWNER and not self.phone:
+            raise ValueError("Property owners must provide a mobile number.")
+        if self.whatsapp_phone and not self.phone:
+            raise ValueError(
+                "A WhatsApp number can only be provided with a mobile number."
+            )
+        return self
+
+    secondary_phone: str | None = Field(default=None, max_length=20)
+    whatsapp_phone: str | None = Field(default=None, max_length=20)
+
+    @field_validator("secondary_phone", "whatsapp_phone")
+    @classmethod
+    def clean_additional_phone(cls, value: str | None) -> str | None:
+        return normalize_phone_number(value)
+
 
 class AdminUserCreateRequest(UserBase):
     """Payload for administrator-initiated user creation across any role."""
@@ -51,11 +76,28 @@ class AdminUserCreateRequest(UserBase):
     role: UserRole = UserRole.CUSTOMER
     is_verified: bool = True
     is_active: bool = True
+    secondary_phone: str | None = Field(default=None, max_length=20)
+    whatsapp_phone: str | None = Field(default=None, max_length=20)
 
     @field_validator("password")
     @classmethod
     def check_password_strength(cls, value: str) -> str:
         return validate_password_strength(value)
+
+    @field_validator("secondary_phone", "whatsapp_phone")
+    @classmethod
+    def clean_additional_phone(cls, value: str | None) -> str | None:
+        return normalize_phone_number(value)
+
+    @model_validator(mode="after")
+    def validate_owner_contact(self) -> "AdminUserCreateRequest":
+        if self.role == UserRole.OWNER and not self.phone:
+            raise ValueError("Property owners must provide a mobile number.")
+        if self.whatsapp_phone and not self.phone:
+            raise ValueError(
+                "A WhatsApp number can only be provided with a mobile number."
+            )
+        return self
 
 
 class UserLoginRequest(BaseModel):
@@ -79,6 +121,8 @@ class UserResponse(BaseModel):
     full_name: str
     email: EmailStr
     phone: str | None
+    secondary_phone: str | None
+    whatsapp_phone: str | None
     role: UserRole
     is_active: bool
     is_verified: bool

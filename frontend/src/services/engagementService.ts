@@ -3,6 +3,8 @@ import type { User } from '../types/auth'
 import type {
   AdminDashboardStats,
   AdminUserUpdatePayload,
+  ContactInteraction,
+  ContactMethod,
   Favourite,
   Inquiry,
   InquiryCreatePayload,
@@ -47,6 +49,17 @@ export const engagementService = {
     return res.data
   },
 
+  async contactPropertyOwner(
+    propertyId: number,
+    method: ContactMethod,
+  ): Promise<ContactInteraction> {
+    const res = await apiClient.post<ContactInteraction>(
+      `/api/v1/properties/${propertyId}/contact`,
+      { method },
+    )
+    return res.data
+  },
+
   async listMyInquiries(): Promise<Inquiry[]> {
     const res = await apiClient.get<Inquiry[]>('/api/v1/inquiries/mine')
     return res.data
@@ -72,6 +85,8 @@ export const engagementService = {
   async updateProfile(payload: {
     full_name?: string
     phone?: string | null
+    secondary_phone?: string | null
+    whatsapp_phone?: string | null
   }): Promise<User> {
     const res = await apiClient.patch<User>('/api/v1/users/me', payload)
     return res.data

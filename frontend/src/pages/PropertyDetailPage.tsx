@@ -7,7 +7,6 @@ import {
   Compass,
   Flag,
   Heart,
-  Mail,
   MapPin,
   MessageSquare,
   Navigation,
@@ -36,8 +35,15 @@ import type {
   Landmark,
   LandmarkCategory,
 } from '../types/location'
+import type { ContactMethod } from '../types/engagement'
 import { ACCOMMODATION_TYPE_LABELS, formatLkr } from '../types/property'
 import type { Property } from '../types/property'
+
+const CONTACT_METHOD_LABELS: Record<ContactMethod, string> = {
+  call: 'Call mobile',
+  secondary_call: 'Call secondary number',
+  whatsapp: 'WhatsApp',
+}
 
 export function PropertyDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -66,6 +72,10 @@ export function PropertyDetailPage() {
   const [inquiryError, setInquiryError] = useState<string | null>(null)
   const [inquirySuccess, setInquirySuccess] = useState<string | null>(null)
   const [isSendingInquiry, setIsSendingInquiry] = useState(false)
+
+  const [showContactOptions, setShowContactOptions] = useState(false)
+  const [contactError, setContactError] = useState<string | null>(null)
+  const [isStartingContact, setIsStartingContact] = useState(false)
 
   // Report listing state
   const [showReportForm, setShowReportForm] = useState(false)
@@ -159,6 +169,13 @@ export function PropertyDetailPage() {
   const isOwner = Boolean(
     user && property && user.role === 'owner' && user.id === property.owner_id,
   )
+  const ownerContactMethods: ContactMethod[] = property?.owner
+    ? [
+        ...(property.owner.has_mobile_number ? (['call'] as const) : []),
+        ...(property.owner.has_secondary_number ? (['secondary_call'] as const) : []),
+        ...(property.owner.has_whatsapp_number ? (['whatsapp'] as const) : []),
+      ]
+    : []
 
   const handleToggleAvailability = async () => {
     if (!property) return
@@ -224,6 +241,31 @@ export function PropertyDetailPage() {
     } finally {
       setIsSendingInquiry(false)
     }
+  }
+
+  const handleOwnerContact = async (method: ContactMethod) => {
+    if (!property) return
+    setContactError(null)
+    setIsStartingContact(true)
+    try {
+      const contact = await engagementService.contactPropertyOwner(property.id, method)
+      window.location.assign(contact.url)
+    } catch (err) {
+      setContactError(
+        extractApiErrorMessage(err, 'Unable to start contact with the property owner.'),
+      )
+    } finally {
+      setIsStartingContact(false)
+    }
+  }
+
+  const handleContactButton = () => {
+    if (ownerContactMethods.length > 1) {
+      setShowContactOptions(true)
+      return
+    }
+    const [method] = ownerContactMethods
+    if (method) void handleOwnerContact(method)
   }
 
   const handleSubmitReport = async (event: FormEvent<HTMLFormElement>) => {
@@ -547,15 +589,46 @@ export function PropertyDetailPage() {
                     </dd>
                   </div>
                   <div>
-                    <dt>Owner email</dt>
-                    <dd className="inline-meta">
-                      <Mail size={15} /> {property.owner.email}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Owner phone</dt>
-                    <dd className="inline-meta">
-                      <Phone size={15} /> {property.owner.phone || 'Not provided'}
+                    <dt>Contact</dt>
+                    <dd className="flex flex-col items-start gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={handleContactButton}
+                        disabled={!ownerContactMethods.length || isStartingContact}
+                      >
+                        <Phone size={15} />
+                        {isStartingContact
+                          ? 'Connecting...'
+                          : ownerContactMethods.length
+                            ? 'Contact owner'
+                            : 'No contact number provided'}
+                      </button>
+                      {showContactOptions && (
+                        <div className="flex flex-wrap gap-2" aria-label="Choose contact method">
+                          {ownerContactMethods.map((method) => (
+                            <button
+                              key={method}
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => void handleOwnerContact(method)}
+                              disabled={isStartingContact}
+                            >
+                              {method === 'whatsapp' ? (
+                                <MessageSquare size={15} />
+                              ) : (
+                                <Phone size={15} />
+                              )}
+                              {CONTACT_METHOD_LABELS[method]}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {contactError && (
+                        <span className="text-sm text-red-600" role="alert">
+                          {contactError}
+                        </span>
+                      )}
                     </dd>
                   </div>
                 </>

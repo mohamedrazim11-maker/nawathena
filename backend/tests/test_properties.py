@@ -70,6 +70,7 @@ class TestPropertyManagement(unittest.TestCase):
             json={
                 "full_name": full_name,
                 "email": email,
+                "phone": "+94771234567" if role == "owner" else None,
                 "password": password,
                 "role": role,
             },

@@ -72,6 +72,8 @@ class TestAuthentication(unittest.TestCase):
                 "full_name": "Kamala Silva",
                 "email": "kamala@example.com",
                 "phone": "0712345678",
+                "secondary_phone": "+94 77 987 6543",
+                "whatsapp_phone": "+94 76 123 4567",
                 "password": "OwnerPass123",
                 "role": "owner",
             },
@@ -79,6 +81,32 @@ class TestAuthentication(unittest.TestCase):
         self.assertEqual(owner_res.status_code, 201, owner_res.text)
         owner_data = owner_res.json()
         self.assertEqual(owner_data["user"]["role"], "owner")
+        self.assertEqual(owner_data["user"]["phone"], "0712345678")
+        self.assertEqual(owner_data["user"]["secondary_phone"], "+94779876543")
+        self.assertEqual(owner_data["user"]["whatsapp_phone"], "+94761234567")
+
+        missing_owner_phone = self.client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Owner Without Mobile",
+                "email": "owner-no-mobile@example.com",
+                "password": "OwnerPass123",
+                "role": "owner",
+            },
+        )
+        self.assertEqual(missing_owner_phone.status_code, 422)
+
+        whatsapp_without_mobile = self.client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Owner With WhatsApp Only",
+                "email": "owner-whatsapp-only@example.com",
+                "whatsapp_phone": "+94761234567",
+                "password": "OwnerPass123",
+                "role": "owner",
+            },
+        )
+        self.assertEqual(whatsapp_without_mobile.status_code, 422)
 
         # Duplicate email rejected
         dup_res = self.client.post(
@@ -132,6 +160,7 @@ class TestAuthentication(unittest.TestCase):
             json={
                 "full_name": "Owner User",
                 "email": "owner@nawathena.lk",
+                "phone": "+94771234567",
                 "password": "OwnerPass1",
                 "role": "owner",
             },
