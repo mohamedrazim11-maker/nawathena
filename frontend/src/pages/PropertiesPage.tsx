@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import {
   AlertCircle,
   Building2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -394,6 +395,14 @@ export function PropertiesPage() {
       applied.availability !== 'all' ||
       applied.landmarkId,
   )
+  const advancedFilterCount =
+    Number(Boolean(minRent.trim())) +
+    Number(Boolean(maxRent.trim())) +
+    selectedFacilities.length +
+    Number(availability !== 'all') +
+    Number(Boolean(landmarkId)) +
+    Number(Boolean(landmarkCategory)) +
+    Number(sortBy !== 'newest')
 
   return (
     <main className="catalog-page">
@@ -483,146 +492,196 @@ export function PropertiesPage() {
             </select>
           </div>
 
-          <div className="landmark-search-row">
-            <div className="compact-select-group">
-              <label htmlFor="landmark-category-select">
-                <Navigation size={14} /> Landmark type
-              </label>
-              <select
-                id="landmark-category-select"
-                value={landmarkCategory}
-                onChange={(e) => {
-                  setLandmarkCategory(e.target.value as LandmarkCategory | '')
-                  setLandmarkId('')
-                  applyDraft({ landmarkId: '', sortBy: 'newest', page: 1 })
-                }}
-              >
-                <option value="">All landmark categories</option>
-                {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="compact-select-group">
-              <label htmlFor="landmark-select">Near landmark (PostGIS)</label>
-              <select
-                id="landmark-select"
-                value={landmarkId}
-                onChange={(e) => {
-                  const nextId = e.target.value
-                  setLandmarkId(nextId)
-                  const nextSort: SearchSortOption = nextId ? 'distance' : 'newest'
-                  setSortBy(nextSort)
-                  if (nextId) setShowMap(true)
-                  applyDraft({
-                    landmarkId: nextId,
-                    radiusKm,
-                    sortBy: nextSort,
-                    page: 1,
-                  })
-                }}
-              >
-                <option value="">Any location (no radius filter)</option>
-                {filteredLandmarks.map((lm) => (
-                  <option key={lm.id} value={lm.id}>
-                    {lm.name} ({LANDMARK_CATEGORY_LABELS[lm.category]} · {lm.district})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="compact-select-group">
-              <label>Straight-line radius</label>
-              <div className="radius-pills" role="group" aria-label="Search radius">
-                {RADIUS_OPTIONS.map((km) => (
-                  <button
-                    key={km}
-                    type="button"
-                    disabled={!landmarkId}
-                    className={`radius-pill ${radiusKm === km ? 'is-selected' : ''}`}
-                    onClick={() => {
-                      setRadiusKm(km)
-                      applyDraft({ landmarkId, radiusKm: km, page: 1 })
-                    }}
-                  >
-                    {km} km
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="search-panel-mid">
-            <div className="budget-group">
-              <span className="filter-label">
-                <SlidersHorizontal size={14} /> Monthly budget (LKR)
-              </span>
-              <div className="budget-inputs">
-                <input
-                  type="number"
-                  min={0}
-                  step="500"
-                  aria-label="Minimum monthly rent"
-                  placeholder={
-                    filterMeta?.min_rent ? `Min (${filterMeta.min_rent})` : 'Min rent'
-                  }
-                  value={minRent}
-                  onChange={(e) => setMinRent(e.target.value)}
-                />
-                <span>to</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="500"
-                  aria-label="Maximum monthly rent"
-                  placeholder={
-                    filterMeta?.max_rent ? `Max (${filterMeta.max_rent})` : 'Max rent'
-                  }
-                  value={maxRent}
-                  onChange={(e) => setMaxRent(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="compact-select-group">
-              <label htmlFor="availability-select">Availability</label>
-              <select
-                id="availability-select"
-                value={availability}
-                onChange={(e) => {
-                  const nextAvail = e.target.value as AvailabilityFilter
-                  setAvailability(nextAvail)
-                  applyDraft({ availability: nextAvail, page: 1 })
-                }}
-              >
-                <option value="all">All listings</option>
-                <option value="available">Available only</option>
-                <option value="unavailable">Currently unavailable</option>
-              </select>
-            </div>
-
-            <div className="compact-select-group">
-              <label htmlFor="sort-select">Sort by</label>
-              <select
-                id="sort-select"
-                value={sortBy}
-                onChange={(e) => {
-                  const nextSort = e.target.value as SearchSortOption
-                  setSortBy(nextSort)
-                  applyDraft({ sortBy: nextSort, page: 1 })
-                }}
-              >
-                {landmarkId && (
-                  <option value="distance">Nearest (straight-line)</option>
+          <div className="search-panel-advanced">
+            <details className="advanced-search-menu">
+              <summary>
+                <span className="advanced-search-title">
+                  <SlidersHorizontal size={16} /> More filters
+                </span>
+                {advancedFilterCount > 0 && (
+                  <span className="advanced-filter-count">
+                    {advancedFilterCount} selected
+                  </span>
                 )}
-                <option value="newest">Newest first</option>
-                <option value="rent_asc">Rent: Low to High</option>
-                <option value="rent_desc">Rent: High to Low</option>
-              </select>
-            </div>
+                <ChevronDown
+                  size={17}
+                  className="advanced-search-chevron"
+                  aria-hidden="true"
+                />
+              </summary>
+
+              <div className="advanced-search-content">
+                <div className="landmark-search-row">
+                  <div className="compact-select-group">
+                    <label htmlFor="landmark-category-select">
+                      <Navigation size={14} /> Landmark type
+                    </label>
+                    <select
+                      id="landmark-category-select"
+                      value={landmarkCategory}
+                      onChange={(e) => {
+                        setLandmarkCategory(e.target.value as LandmarkCategory | '')
+                        setLandmarkId('')
+                        applyDraft({ landmarkId: '', sortBy: 'newest', page: 1 })
+                      }}
+                    >
+                      <option value="">All landmark categories</option>
+                      {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="compact-select-group">
+                    <label htmlFor="landmark-select">Near landmark (PostGIS)</label>
+                    <select
+                      id="landmark-select"
+                      value={landmarkId}
+                      onChange={(e) => {
+                        const nextId = e.target.value
+                        setLandmarkId(nextId)
+                        const nextSort: SearchSortOption = nextId
+                          ? 'distance'
+                          : 'newest'
+                        setSortBy(nextSort)
+                        if (nextId) setShowMap(true)
+                        applyDraft({
+                          landmarkId: nextId,
+                          radiusKm,
+                          sortBy: nextSort,
+                          page: 1,
+                        })
+                      }}
+                    >
+                      <option value="">Any location (no radius filter)</option>
+                      {filteredLandmarks.map((lm) => (
+                        <option key={lm.id} value={lm.id}>
+                          {lm.name} ({LANDMARK_CATEGORY_LABELS[lm.category]} ·{' '}
+                          {lm.district})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="compact-select-group">
+                    <label>Straight-line radius</label>
+                    <div className="radius-pills" role="group" aria-label="Search radius">
+                      {RADIUS_OPTIONS.map((km) => (
+                        <button
+                          key={km}
+                          type="button"
+                          disabled={!landmarkId}
+                          className={`radius-pill ${radiusKm === km ? 'is-selected' : ''}`}
+                          onClick={() => {
+                            setRadiusKm(km)
+                            applyDraft({ landmarkId, radiusKm: km, page: 1 })
+                          }}
+                        >
+                          {km} km
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="search-panel-mid">
+                  <div className="budget-group">
+                    <span className="filter-label">
+                      <SlidersHorizontal size={14} /> Monthly budget (LKR)
+                    </span>
+                    <div className="budget-inputs">
+                      <input
+                        type="number"
+                        min={0}
+                        step="500"
+                        aria-label="Minimum monthly rent"
+                        placeholder={
+                          filterMeta?.min_rent
+                            ? `Min (${filterMeta.min_rent})`
+                            : 'Min rent'
+                        }
+                        value={minRent}
+                        onChange={(e) => setMinRent(e.target.value)}
+                      />
+                      <span>to</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="500"
+                        aria-label="Maximum monthly rent"
+                        placeholder={
+                          filterMeta?.max_rent
+                            ? `Max (${filterMeta.max_rent})`
+                            : 'Max rent'
+                        }
+                        value={maxRent}
+                        onChange={(e) => setMaxRent(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="compact-select-group">
+                    <label htmlFor="availability-select">Availability</label>
+                    <select
+                      id="availability-select"
+                      value={availability}
+                      onChange={(e) => {
+                        const nextAvail = e.target.value as AvailabilityFilter
+                        setAvailability(nextAvail)
+                        applyDraft({ availability: nextAvail, page: 1 })
+                      }}
+                    >
+                      <option value="all">All listings</option>
+                      <option value="available">Available only</option>
+                      <option value="unavailable">Currently unavailable</option>
+                    </select>
+                  </div>
+
+                  <div className="compact-select-group">
+                    <label htmlFor="sort-select">Sort by</label>
+                    <select
+                      id="sort-select"
+                      value={sortBy}
+                      onChange={(e) => {
+                        const nextSort = e.target.value as SearchSortOption
+                        setSortBy(nextSort)
+                        applyDraft({ sortBy: nextSort, page: 1 })
+                      }}
+                    >
+                      {landmarkId && (
+                        <option value="distance">Nearest (straight-line)</option>
+                      )}
+                      <option value="newest">Newest first</option>
+                      <option value="rent_asc">Rent: Low to High</option>
+                      <option value="rent_desc">Rent: High to Low</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="search-facilities-row">
+                  <span className="filter-label">Facilities:</span>
+                  <div className="facility-picker">
+                    {availableFacilityOptions.map((facility) => {
+                      const isSelected = selectedFacilities.some(
+                        (item) => item.toLowerCase() === facility.toLowerCase(),
+                      )
+                      return (
+                        <button
+                          key={facility}
+                          type="button"
+                          className={`facility-toggle ${isSelected ? 'is-selected' : ''}`}
+                          onClick={() => handleToggleFacility(facility)}
+                        >
+                          {facility}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+            </details>
 
             <div className="filter-actions">
               <button type="submit" className="btn btn-primary btn-sm">
@@ -635,27 +694,6 @@ export function PropertiesPage() {
               >
                 <RotateCcw size={15} /> Reset
               </button>
-            </div>
-          </div>
-
-          <div className="search-facilities-row">
-            <span className="filter-label">Facilities:</span>
-            <div className="facility-picker">
-              {availableFacilityOptions.map((facility) => {
-                const isSelected = selectedFacilities.some(
-                  (item) => item.toLowerCase() === facility.toLowerCase(),
-                )
-                return (
-                  <button
-                    key={facility}
-                    type="button"
-                    className={`facility-toggle ${isSelected ? 'is-selected' : ''}`}
-                    onClick={() => handleToggleFacility(facility)}
-                  >
-                    {facility}
-                  </button>
-                )
-              })}
             </div>
           </div>
         </form>
