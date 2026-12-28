@@ -21,6 +21,7 @@ from app.schemas.engagement import (
     SubscriptionStatusUpdateRequest,
 )
 from app.schemas.property import PropertyResponse
+from app.schemas.property import PropertyAvailabilityUpdateRequest
 from app.schemas.user import AdminUserCreateRequest, UserResponse
 from app.services.auth_service import create_user_by_admin
 from app.services.property_service import get_property_or_404
@@ -202,6 +203,57 @@ def admin_update_user(
         )
 
     update_data = payload.model_dump(exclude_unset=True)
+    if (
+        target.id == current_admin.id
+        and update_data.get("role", target.role) != UserRole.ADMIN
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot change your own administrator role.",
+        )
+    next_role = update_data.get("role", target.role)
+    next_phone = update_data.get("phone", target.phone)
+    next_whatsapp = update_data.get("whatsapp_phone", target.whatsapp_phone)
+    if next_role == UserRole.OWNER and not next_phone:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Property owners must provide a mobile number.",
+        )
+    if next_whatsapp and not next_phone:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A WhatsApp number can only be provided with a mobile number.",
+        )
+
+    next_active = update_data.get("is_active", target.is_active)
+    if target.role == UserRole.ADMIN and (
+        next_role != UserRole.ADMIN or not next_active
+    ):
+        active_admins = int(
+            db.execute(
+                select(func.count(User.id)).where(
+                    User.role == UserRole.ADMIN,
+                    User.is_active.is_(True),
+                )
+            ).scalar_one()
+        )
+        if active_admins <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="The last active administrator cannot be deactivated or demoted.",
+            )
+
+    next_email = update_data.get("email")
+    if next_email is not None:
+        existing = db.execute(
+            select(User.id).where(User.email == next_email, User.id != target.id)
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email address already exists.",
+            )
+
     for field_name, value in update_data.items():
         setattr(target, field_name, value)
     db.add(target)
@@ -247,6 +299,25 @@ def moderate_property(
     """Update moderation status of a property listing."""
     prop = get_property_or_404(db, property_id)
     prop.status = payload.status
+    db.add(prop)
+    db.commit()
+    return get_property_or_404(db, prop.id)
+
+
+@router.patch(
+    "/properties/{property_id}/availability",
+    response_model=PropertyResponse,
+    summary="Set property listing availability (Admin only)",
+)
+def admin_set_property_availability(
+    property_id: int,
+    payload: PropertyAvailabilityUpdateRequest,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> Property:
+    """Allow an administrator to pause or restore a listing's availability."""
+    prop = get_property_or_404(db, property_id)
+    prop.is_available = payload.is_available
     db.add(prop)
     db.commit()
     return get_property_or_404(db, prop.id)

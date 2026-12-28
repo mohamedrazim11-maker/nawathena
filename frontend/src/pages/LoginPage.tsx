@@ -54,13 +54,12 @@ export function LoginPage() {
           <span className="eyebrow">Welcome back</span>
           <h1>Sign in to Nawathena</h1>
           <p>
-            Access your saved places, manage property listings, or open the platform
-            administration console using your registered email and password.
+            Access your saved places or manage your property listings using your
+            registered email and password.
           </p>
           <ul className="auth-benefits">
             <li>Customers: Manage saved favourites and property inquiries</li>
             <li>Property Owners: Create listings, upload photos, track leads</li>
-            <li>Admins: Review listings and manage platform accounts</li>
           </ul>
         </aside>
 
@@ -132,6 +131,9 @@ export function LoginPage() {
 
           <p className="auth-footer">
             New to Nawathena? <Link to="/register">Create an account</Link>
+          </p>
+          <p className="auth-footer">
+            Administrator? <Link to="/adminNawathen/login">Sign in to the admin portal</Link>
           </p>
         </div>
       </section>

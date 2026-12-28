@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.core.security import hash_password
 from app.database.connection import SessionLocal, engine, get_db
 from app.main import app
@@ -14,6 +15,11 @@ class TestPropertyManagement(unittest.TestCase):
     """Integration tests for property CRUD, filtering, and owner-only authorization."""
 
     def setUp(self) -> None:
+        self.original_admin_username = settings.ADMIN_USERNAME
+        self.original_admin_password_hash = settings.ADMIN_PASSWORD_HASH
+        settings.ADMIN_USERNAME = "admin"
+        settings.ADMIN_PASSWORD_HASH = hash_password("AdminPass1")
+
         self.connection = engine.connect()
         self.transaction = self.connection.begin()
         self.db = SessionLocal(
@@ -51,8 +57,8 @@ class TestPropertyManagement(unittest.TestCase):
         self.db.add(admin)
         self.db.commit()
         admin_login = self.client.post(
-            "/api/v1/auth/login",
-            json={"email": "admin.prop@nawathena.lk", "password": "AdminPass1"},
+            "/api/v1/auth/admin/login",
+            json={"username": "admin", "password": "AdminPass1"},
         )
         self.admin_token = admin_login.json()["access_token"]
 
@@ -61,6 +67,8 @@ class TestPropertyManagement(unittest.TestCase):
         self.db.close()
         self.transaction.rollback()
         self.connection.close()
+        settings.ADMIN_USERNAME = self.original_admin_username
+        settings.ADMIN_PASSWORD_HASH = self.original_admin_password_hash
 
     def _register_and_get_token(
         self, full_name: str, email: str, password: str, role: str

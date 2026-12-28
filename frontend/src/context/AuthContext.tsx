@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { TOKEN_STORAGE_KEY } from '../services/api'
 import { authService } from '../services/authService'
-import type { LoginPayload, RegisterPayload, User } from '../types/auth'
+import type {
+  AdminLoginPayload,
+  LoginPayload,
+  RegisterPayload,
+  User,
+} from '../types/auth'
 import { AuthContext } from './authContextValue'
 
 interface AuthProviderProps {
@@ -87,6 +92,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return result.user
   }, [])
 
+  const loginAdmin = useCallback(async (payload: AdminLoginPayload): Promise<User> => {
+    const result = await authService.adminLogin(payload)
+    if (result.user.role !== 'admin') {
+      throw new Error('Administrator access is required.')
+    }
+    localStorage.setItem(TOKEN_STORAGE_KEY, result.access_token)
+    setToken(result.access_token)
+    setUser(result.user)
+    return result.user
+  }, [])
+
   const register = useCallback(
     async (payload: RegisterPayload): Promise<User> => {
       const result = await authService.register(payload)
@@ -117,11 +133,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isAuthenticated: Boolean(user && token),
       isLoading,
       login,
+      loginAdmin,
       register,
       logout,
       refreshUser,
     }),
-    [user, token, isLoading, login, register, logout, refreshUser],
+    [user, token, isLoading, login, loginAdmin, register, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -173,6 +173,17 @@ export const engagementService = {
     return res.data
   },
 
+  async adminSetPropertyAvailability(
+    propertyId: number,
+    isAvailable: boolean,
+  ): Promise<Property> {
+    const res = await apiClient.patch<Property>(
+      `/api/v1/admin/properties/${propertyId}/availability`,
+      { is_available: isAvailable },
+    )
+    return res.data
+  },
+
   async adminListReports(status?: ReportStatus | ''): Promise<PropertyReport[]> {
     const params = status ? { status } : undefined
     const res = await apiClient.get<PropertyReport[]>('/api/v1/admin/reports', {

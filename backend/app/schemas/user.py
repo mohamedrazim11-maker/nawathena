@@ -112,6 +112,21 @@ class UserLoginRequest(BaseModel):
         return str(value).strip().lower()
 
 
+class AdminLoginRequest(BaseModel):
+    """Payload for username/password administrator authentication."""
+
+    username: str = Field(..., min_length=1, max_length=120)
+    password: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def clean_username(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Username cannot be empty.")
+        return cleaned
+
+
 class UserResponse(BaseModel):
     """Public user representation returned by authentication and user endpoints."""
 

@@ -25,7 +25,10 @@ export function ProtectedRoute({
   }
 
   if (!isAuthenticated || !user) {
-    return <Navigate to="/login" state={{ from: location }} replace />
+    const loginPath = allowedRoles?.includes('admin')
+      ? '/adminNawathen/login'
+      : '/login'
+    return <Navigate to={loginPath} state={{ from: location }} replace />
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {

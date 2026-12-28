@@ -28,6 +28,11 @@ export interface LoginPayload {
   password: string
 }
 
+export interface AdminLoginPayload {
+  username: string
+  password: string
+}
+
 export interface RegisterPayload {
   full_name: string
   email: string

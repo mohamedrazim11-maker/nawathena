@@ -2,11 +2,13 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Footer } from './components/Footer'
 import { Navbar } from './components/Navbar'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { RouteSEO } from './components/SEO'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/authContextValue'
 import { FavouritesProvider } from './context/FavouritesContext'
 import { AboutPage } from './pages/AboutPage'
 import { AdminDashboardPage } from './pages/AdminDashboardPage'
+import { AdminLoginPage } from './pages/AdminLoginPage'
 import { AdminPropertiesPage } from './pages/AdminPropertiesPage'
 import { AdminReportsPage } from './pages/AdminReportsPage'
 import { AdminSubscriptionsPage } from './pages/AdminSubscriptionsPage'
@@ -38,13 +40,14 @@ function RoleDashboardRedirect() {
   }
   if (!user) return <Navigate to="/login" replace />
   if (user.role === 'owner') return <Navigate to="/owner/dashboard" replace />
-  if (user.role === 'admin') return <Navigate to="/admin/dashboard" replace />
+  if (user.role === 'admin') return <Navigate to="/adminNawathen" replace />
   return <Navigate to="/customer/dashboard" replace />
 }
 
 export function App() {
   return (
     <BrowserRouter>
+      <RouteSEO />
       <AuthProvider>
         <FavouritesProvider>
           <div className="app-shell">
@@ -55,6 +58,7 @@ export function App() {
               <Route path="/properties" element={<PropertiesPage />} />
               <Route path="/properties/:id" element={<PropertyDetailPage />} />
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/adminNawathen/login" element={<AdminLoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
@@ -155,12 +159,16 @@ export function App() {
 
               {/* Admin pages */}
               <Route
-                path="/admin/dashboard"
+                path="/adminNawathen"
                 element={
                   <ProtectedRoute allowedRoles={['admin']}>
                     <AdminDashboardPage />
                   </ProtectedRoute>
                 }
+              />
+              <Route
+                path="/admin/dashboard"
+                element={<Navigate to="/adminNawathen" replace />}
               />
               <Route
                 path="/admin/users"

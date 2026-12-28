@@ -5,6 +5,7 @@ from decimal import Decimal
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.security import hash_password
 from app.database.connection import SessionLocal, engine, get_db
 from app.main import app
@@ -17,6 +18,11 @@ class TestEngagementDashboardsAndSubscriptions(unittest.TestCase):
     """Integration tests for favourites, inquiries, owner/admin dashboards, reports, and subscriptions."""
 
     def setUp(self) -> None:
+        self.original_admin_username = settings.ADMIN_USERNAME
+        self.original_admin_password_hash = settings.ADMIN_PASSWORD_HASH
+        settings.ADMIN_USERNAME = "admin"
+        settings.ADMIN_PASSWORD_HASH = hash_password("AdminPass123")
+
         self.connection = engine.connect()
         self.transaction = self.connection.begin()
         self.db = SessionLocal(
@@ -58,8 +64,8 @@ class TestEngagementDashboardsAndSubscriptions(unittest.TestCase):
         self.db.add(admin)
         self.db.commit()
         admin_login = self.client.post(
-            "/api/v1/auth/login",
-            json={"email": "eng.admin@nawathena.lk", "password": "AdminPass123"},
+            "/api/v1/auth/admin/login",
+            json={"username": "admin", "password": "AdminPass123"},
         )
         self.admin_token = admin_login.json()["access_token"]
 
@@ -88,6 +94,8 @@ class TestEngagementDashboardsAndSubscriptions(unittest.TestCase):
         self.db.close()
         self.transaction.rollback()
         self.connection.close()
+        settings.ADMIN_USERNAME = self.original_admin_username
+        settings.ADMIN_PASSWORD_HASH = self.original_admin_password_hash
 
     def _register(
         self, full_name: str, email: str, phone: str, password: str, role: str
@@ -368,6 +376,71 @@ class TestEngagementDashboardsAndSubscriptions(unittest.TestCase):
         )
         self.assertEqual(approve.status_code, 200)
         self.assertEqual(approve.json()["status"], "approved")
+
+    def test_admin_can_manage_profiles_and_property_availability(self) -> None:
+        admin_headers = {"Authorization": f"Bearer {self.admin_token}"}
+        owner = self.db.execute(
+            select(User).where(User.email == "eng.owner@nawathena.lk")
+        ).scalar_one()
+
+        updated_profile = self.client.patch(
+            f"/api/v1/admin/users/{owner.id}",
+            headers=admin_headers,
+            json={
+                "full_name": "Updated Property Owner",
+                "email": "eng.owner.updated@nawathena.lk",
+                "phone": "+94775555555",
+                "secondary_phone": "+94776666666",
+                "whatsapp_phone": "+94777777777",
+            },
+        )
+        self.assertEqual(updated_profile.status_code, 200, updated_profile.text)
+        self.assertEqual(updated_profile.json()["full_name"], "Updated Property Owner")
+        self.assertEqual(updated_profile.json()["email"], "eng.owner.updated@nawathena.lk")
+        self.assertEqual(updated_profile.json()["whatsapp_phone"], "+94777777777")
+
+        invalid_owner_contact = self.client.patch(
+            f"/api/v1/admin/users/{owner.id}",
+            headers=admin_headers,
+            json={"phone": None},
+        )
+        self.assertEqual(invalid_owner_contact.status_code, 422)
+
+        availability = self.client.patch(
+            f"/api/v1/admin/properties/{self.property_id}/availability",
+            headers=admin_headers,
+            json={"is_available": False},
+        )
+        self.assertEqual(availability.status_code, 200, availability.text)
+        self.assertFalse(availability.json()["is_available"])
+
+        owner_forbidden = self.client.patch(
+            f"/api/v1/admin/properties/{self.property_id}/availability",
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+            json={"is_available": True},
+        )
+        self.assertEqual(owner_forbidden.status_code, 403)
+
+        self_deactivate = self.client.patch(
+            f"/api/v1/admin/users/{self.db.execute(select(User).where(User.email == 'eng.admin@nawathena.lk')).scalar_one().id}",
+            headers=admin_headers,
+            json={"is_active": False},
+        )
+        self.assertEqual(self_deactivate.status_code, 400)
+
+    def test_admin_login_requires_an_administrator_account(self) -> None:
+        admin_login = self.client.post(
+            "/api/v1/auth/admin/login",
+            json={"username": "admin", "password": "AdminPass123"},
+        )
+        self.assertEqual(admin_login.status_code, 200, admin_login.text)
+        self.assertEqual(admin_login.json()["user"]["role"], "admin")
+
+        owner_login = self.client.post(
+            "/api/v1/auth/admin/login",
+            json={"username": "eng.owner@nawathena.lk", "password": "OwnerPass1"},
+        )
+        self.assertEqual(owner_login.status_code, 401)
 
 
 if __name__ == "__main__":

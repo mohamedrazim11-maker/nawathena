@@ -244,11 +244,52 @@ class OwnerDashboardSummary(BaseModel):
 
 
 class AdminUserUpdateRequest(BaseModel):
-    """Admin update payload for user account status or role."""
+    """Admin update payload for profile details and account access."""
 
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=20)
+    secondary_phone: str | None = Field(default=None, max_length=20)
+    whatsapp_phone: str | None = Field(default=None, max_length=20)
     role: UserRole | None = None
     is_active: bool | None = None
     is_verified: bool | None = None
+
+    @field_validator("full_name")
+    @classmethod
+    def clean_full_name(cls, value: str | None) -> str | None:
+        if value is None:
+            raise ValueError("Full name cannot be empty.")
+        cleaned = " ".join(value.strip().split())
+        if len(cleaned) < 2:
+            raise ValueError("Full name must be at least 2 characters long.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr | None) -> str | None:
+        if value is None:
+            raise ValueError("Email address cannot be empty.")
+        return str(value).strip().lower()
+
+    @field_validator("phone", "secondary_phone", "whatsapp_phone")
+    @classmethod
+    def clean_phone(cls, value: str | None) -> str | None:
+        return normalize_phone_number(value)
+
+    @field_validator("role")
+    @classmethod
+    def require_role(cls, value: UserRole | None) -> UserRole:
+        if value is None:
+            raise ValueError("User role cannot be empty.")
+        return value
+
+    @field_validator("is_active", "is_verified")
+    @classmethod
+    def require_account_flags(cls, value: bool | None) -> bool:
+        if value is None:
+            raise ValueError("Account status flags cannot be empty.")
+        return value
 
 
 class PropertyModerationRequest(BaseModel):

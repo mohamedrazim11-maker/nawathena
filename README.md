@@ -92,6 +92,25 @@ Property owners can register and advertise their accommodation directly through 
 - Monitor platform activity.
 - Handle reported properties.
 
+### Creating the First Administrator
+
+Administrators sign in at `/adminNawathen/login`; the protected dashboard is at
+`/adminNawathen`. Regular accounts use `/login`, and regular sign-in endpoints
+do not accept administrator accounts. To create the initial admin account,
+configure the backend database and run migrations. Then from the `backend`
+directory run:
+
+```powershell
+python -m app.scripts.create_admin
+python -m app.scripts.configure_admin_credentials
+```
+
+The first command creates the administrator's database profile. The second
+prompts for a username and strong password without echoing it, then saves the
+username and bcrypt password hash to the git-ignored `backend/.env`. Restart the
+backend after configuring credentials. The application does not ship with a
+default administrator password.
+
 ## 💰 Business Model
 
 Customers can browse and search for accommodation for free.

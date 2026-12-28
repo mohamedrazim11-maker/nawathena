@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "change-me-to-a-secure-random-secret-key"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    ADMIN_USERNAME: str = ""
+    ADMIN_PASSWORD_HASH: str = ""
 
     CLOUDINARY_CLOUD_NAME: str = ""
     CLOUDINARY_API_KEY: str = ""

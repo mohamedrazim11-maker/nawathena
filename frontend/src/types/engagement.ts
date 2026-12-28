@@ -141,6 +141,11 @@ export interface AdminDashboardStats {
 }
 
 export interface AdminUserUpdatePayload {
+  full_name?: string
+  email?: string
+  phone?: string | null
+  secondary_phone?: string | null
+  whatsapp_phone?: string | null
   role?: UserRole
   is_active?: boolean
   is_verified?: boolean

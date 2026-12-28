@@ -59,7 +59,7 @@ export function AdminSubscriptionsPage() {
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
-        <Link to="/admin/dashboard" className="back-link">
+        <Link to="/adminNawathen" className="back-link">
           <ArrowLeft size={16} /> Back to Admin Dashboard
         </Link>
 

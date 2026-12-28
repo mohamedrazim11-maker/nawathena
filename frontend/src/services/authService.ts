@@ -1,6 +1,7 @@
 import { apiClient } from './api'
 import type {
   AdminCreateUserPayload,
+  AdminLoginPayload,
   AuthTokenResponse,
   LoginPayload,
   RegisterPayload,
@@ -21,6 +22,14 @@ export const authService = {
   async login(payload: LoginPayload): Promise<AuthTokenResponse> {
     const response = await apiClient.post<AuthTokenResponse>(
       '/api/v1/auth/login',
+      payload,
+    )
+    return response.data
+  },
+
+  async adminLogin(payload: AdminLoginPayload): Promise<AuthTokenResponse> {
+    const response = await apiClient.post<AuthTokenResponse>(
+      '/api/v1/auth/admin/login',
       payload,
     )
     return response.data

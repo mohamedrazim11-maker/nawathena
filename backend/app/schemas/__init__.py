@@ -38,6 +38,7 @@ from app.schemas.property import (
     SearchFilterMetadataResponse,
 )
 from app.schemas.user import (
+    AdminLoginRequest,
     AdminUserCreateRequest,
     TokenResponse,
     UserLoginRequest,
@@ -47,6 +48,7 @@ from app.schemas.user import (
 
 __all__ = [
     "AdminDashboardStats",
+    "AdminLoginRequest",
     "AdminUserCreateRequest",
     "AdminUserUpdateRequest",
     "DistanceComparisonResponse",

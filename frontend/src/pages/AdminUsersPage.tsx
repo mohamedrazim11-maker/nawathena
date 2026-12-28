@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { AlertCircle, ArrowLeft, CheckCircle2, UserPlus, Users } from 'lucide-react'
+import { AlertCircle, ArrowLeft, CheckCircle2, Pencil, UserPlus, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/authContextValue'
 import { extractApiErrorMessage } from '../services/api'
 import { authService } from '../services/authService'
 import { engagementService } from '../services/engagementService'
+import type { AdminUserUpdatePayload } from '../types/engagement'
 import type { User, UserRole } from '../types/auth'
 
 export function AdminUsersPage() {
@@ -21,6 +22,9 @@ export function AdminUsersPage() {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<UserRole>('owner')
   const [isCreating, setIsCreating] = useState(false)
+  const [editingUser, setEditingUser] = useState<User | null>(null)
+  const [profileDraft, setProfileDraft] = useState<AdminUserUpdatePayload>({})
+  const [isSavingProfile, setIsSavingProfile] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -90,10 +94,46 @@ export function AdminUsersPage() {
     }
   }
 
+  const beginProfileEdit = (target: User) => {
+    setEditingUser(target)
+    setProfileDraft({
+      full_name: target.full_name,
+      email: target.email,
+      phone: target.phone,
+      secondary_phone: target.secondary_phone,
+      whatsapp_phone: target.whatsapp_phone,
+      role: target.role,
+    })
+    setError(null)
+    setSuccess(null)
+  }
+
+  const handleProfileSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!editingUser) return
+    setError(null)
+    setSuccess(null)
+    setIsSavingProfile(true)
+    try {
+      const updated = await engagementService.adminUpdateUser(editingUser.id, {
+        ...profileDraft,
+        full_name: profileDraft.full_name?.trim(),
+        email: profileDraft.email?.trim().toLowerCase(),
+      })
+      setUsers((prev) => prev.map((user) => (user.id === updated.id ? updated : user)))
+      setSuccess(`Updated profile for ${updated.email}.`)
+      setEditingUser(null)
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Failed to update user profile.'))
+    } finally {
+      setIsSavingProfile(false)
+    }
+  }
+
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
-        <Link to="/admin/dashboard" className="back-link">
+        <Link to="/adminNawathen" className="back-link">
           <ArrowLeft size={16} /> Back to Admin Dashboard
         </Link>
 
@@ -164,6 +204,72 @@ export function AdminUsersPage() {
           </form>
         </section>
 
+        {editingUser && (
+          <section className="panel-card space-y-3">
+            <div className="panel-header">
+              <h2><Pencil size={18} /> Edit {editingUser.role} profile</h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setEditingUser(null)}
+              >
+                Cancel
+              </button>
+            </div>
+            <form className="admin-create-form" onSubmit={handleProfileSave}>
+              <input
+                aria-label="Full name"
+                placeholder="Full name"
+                value={profileDraft.full_name ?? ''}
+                onChange={(event) => setProfileDraft((prev) => ({ ...prev, full_name: event.target.value }))}
+                required
+              />
+              <input
+                aria-label="Email address"
+                type="email"
+                placeholder="Email address"
+                value={profileDraft.email ?? ''}
+                onChange={(event) => setProfileDraft((prev) => ({ ...prev, email: event.target.value }))}
+                required
+              />
+              <input
+                aria-label="Mobile number"
+                type="tel"
+                placeholder="Mobile number"
+                value={profileDraft.phone ?? ''}
+                onChange={(event) => setProfileDraft((prev) => ({ ...prev, phone: event.target.value || null }))}
+                required={profileDraft.role === 'owner'}
+              />
+              <input
+                aria-label="Secondary phone number"
+                type="tel"
+                placeholder="Secondary phone (optional)"
+                value={profileDraft.secondary_phone ?? ''}
+                onChange={(event) => setProfileDraft((prev) => ({ ...prev, secondary_phone: event.target.value || null }))}
+              />
+              <input
+                aria-label="WhatsApp number"
+                type="tel"
+                placeholder="WhatsApp (optional)"
+                value={profileDraft.whatsapp_phone ?? ''}
+                onChange={(event) => setProfileDraft((prev) => ({ ...prev, whatsapp_phone: event.target.value || null }))}
+              />
+              <select
+                aria-label="Profile role"
+                value={profileDraft.role ?? editingUser.role}
+                onChange={(event) => setProfileDraft((prev) => ({ ...prev, role: event.target.value as UserRole }))}
+              >
+                <option value="owner">Property Owner</option>
+                <option value="customer">Customer</option>
+                <option value="admin">Admin</option>
+              </select>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={isSavingProfile}>
+                {isSavingProfile ? 'Saving...' : 'Save profile'}
+              </button>
+            </form>
+          </section>
+        )}
+
         <section className="panel-card">
           <div className="panel-header">
             <h2><Users size={18} /> Registered Users</h2>
@@ -184,6 +290,7 @@ export function AdminUsersPage() {
                     <th>Role</th>
                     <th>Verified</th>
                     <th>Status</th>
+                    <th>Phone</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -197,8 +304,16 @@ export function AdminUsersPage() {
                       </td>
                       <td>{entry.is_verified ? 'Verified' : 'Unverified'}</td>
                       <td>{entry.is_active ? 'Active' : 'Deactivated'}</td>
+                      <td>{entry.phone || '—'}</td>
                       <td>
                         <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => beginProfileEdit(entry)}
+                          >
+                            <Pencil size={14} /> Edit profile
+                          </button>
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"

@@ -29,6 +29,7 @@ import { extractApiErrorMessage } from '../services/api'
 import { engagementService } from '../services/engagementService'
 import { locationService } from '../services/locationService'
 import { propertyService } from '../services/propertyService'
+import { updatePageMetadata } from '../services/seo'
 import { LANDMARK_CATEGORY_LABELS, LANDMARK_CATEGORY_OPTIONS } from '../types/location'
 import type {
   DistanceComparison,
@@ -124,6 +125,22 @@ export function PropertyDetailPage() {
       active = false
     }
   }, [id])
+
+  useEffect(() => {
+    if (!property) return
+    const coverImage =
+      property.images.find((image) => image.is_primary) || property.images[0]
+    const description =
+      property.description?.replace(/\s+/g, ' ').trim() ||
+      `${property.title} in ${property.town}, ${property.district}. View rent, facilities, location, and contact options.`
+
+    updatePageMetadata({
+      title: `${property.title} in ${property.town} | Nawathena`,
+      description: description.slice(0, 160),
+      canonicalPath: window.location.pathname,
+      image: coverImage?.image_url,
+    })
+  }, [property])
 
   const filteredLandmarks = useMemo(
     () =>

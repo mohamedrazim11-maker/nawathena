@@ -40,7 +40,7 @@ export function Navbar() {
 
         <button
           type="button"
-          className="md:hidden inline-flex items-center justify-center rounded-lg border border-[#e2e0d6] p-2 text-slate-700"
+          className="lg:hidden inline-flex items-center justify-center rounded-lg border border-[#e2e0d6] p-2 text-slate-700"
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-label="Toggle navigation menu"
           aria-expanded={mobileOpen}
@@ -49,7 +49,7 @@ export function Navbar() {
         </button>
 
         <nav
-          className="hidden md:flex items-center gap-1.5 flex-wrap"
+          className="hidden lg:flex items-center gap-1.5 flex-wrap"
           aria-label="Main navigation"
         >
           <Link to="/" className={`nav-link ${isActive('/') ? 'is-active' : ''}`}>
@@ -127,8 +127,8 @@ export function Navbar() {
               {user.role === 'admin' && (
                 <>
                   <Link
-                    to="/admin/dashboard"
-                    className={`nav-link ${isActive('/admin/dashboard') ? 'is-active' : ''}`}
+                    to="/adminNawathen"
+                    className={`nav-link ${isActive('/adminNawathen') ? 'is-active' : ''}`}
                   >
                     <span>Admin</span>
                   </Link>
@@ -189,7 +189,7 @@ export function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-[#e2e0d6] bg-white px-4 py-3 space-y-2">
+        <div className="lg:hidden border-t border-[#e2e0d6] bg-white px-4 py-3 space-y-2">
           <div className="grid gap-1">
             <Link to="/properties" className="nav-link" onClick={() => setMobileOpen(false)}>Browse Accommodation</Link>
             <Link to="/about" className="nav-link" onClick={() => setMobileOpen(false)}>About Us</Link>
@@ -213,7 +213,7 @@ export function Navbar() {
                 )}
                 {user.role === 'admin' && (
                   <>
-                    <Link to="/admin/dashboard" className="nav-link" onClick={() => setMobileOpen(false)}>Admin Dashboard</Link>
+                    <Link to="/adminNawathen" className="nav-link" onClick={() => setMobileOpen(false)}>Admin Dashboard</Link>
                     <Link to="/admin/users" className="nav-link" onClick={() => setMobileOpen(false)}>User Management</Link>
                     <Link to="/admin/properties" className="nav-link" onClick={() => setMobileOpen(false)}>Property Approval</Link>
                     <Link to="/admin/reports" className="nav-link" onClick={() => setMobileOpen(false)}>Reports</Link>

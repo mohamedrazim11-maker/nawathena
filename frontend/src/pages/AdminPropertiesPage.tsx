@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowLeft, CheckCircle2, XCircle } from 'lucide-react'
+import { AlertCircle, Archive, ArrowLeft, CheckCircle2, Eye, EyeOff, XCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { extractApiErrorMessage } from '../services/api'
 import { engagementService } from '../services/engagementService'
@@ -54,10 +54,28 @@ export function AdminPropertiesPage() {
     }
   }
 
+  const handleAvailability = async (property: Property) => {
+    setBusyId(property.id)
+    setError(null)
+    try {
+      const updated = await engagementService.adminSetPropertyAvailability(
+        property.id,
+        !property.is_available,
+      )
+      setProperties((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      )
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Failed to update property availability.'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
-        <Link to="/admin/dashboard" className="back-link">
+        <Link to="/adminNawathen" className="back-link">
           <ArrowLeft size={16} /> Back to Admin Dashboard
         </Link>
 
@@ -105,6 +123,7 @@ export function AdminPropertiesPage() {
                     <th>Owner</th>
                     <th>Type &amp; Rent</th>
                     <th>Status</th>
+                    <th>Availability</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -127,6 +146,7 @@ export function AdminPropertiesPage() {
                       <td>
                         <span className="role-pill role-pill--owner">{prop.status}</span>
                       </td>
+                      <td>{prop.is_available ? 'Available' : 'Unavailable'}</td>
                       <td>
                         <div className="flex flex-wrap gap-1.5">
                           <button
@@ -144,6 +164,23 @@ export function AdminPropertiesPage() {
                             onClick={() => handleModerate(prop.id, 'rejected')}
                           >
                             <XCircle size={14} /> Reject
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={busyId === prop.id || prop.status === 'archived'}
+                            onClick={() => handleModerate(prop.id, 'archived')}
+                          >
+                            <Archive size={14} /> Archive
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={busyId === prop.id}
+                            onClick={() => handleAvailability(prop)}
+                          >
+                            {prop.is_available ? <EyeOff size={14} /> : <Eye size={14} />}
+                            {prop.is_available ? 'Pause listing' : 'Restore listing'}
                           </button>
                         </div>
                       </td>

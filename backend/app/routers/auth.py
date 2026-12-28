@@ -1,11 +1,22 @@
-from fastapi import APIRouter, Depends, status
+from hmac import compare_digest
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.dependencies import get_current_active_user
+from app.core.security import verify_password
 from app.database.connection import get_db
-from app.models.user import User
-from app.schemas.user import TokenResponse, UserLoginRequest, UserRegisterRequest, UserResponse
+from app.models.user import User, UserRole
+from app.schemas.user import (
+    AdminLoginRequest,
+    TokenResponse,
+    UserLoginRequest,
+    UserRegisterRequest,
+    UserResponse,
+)
 from app.services.auth_service import (
     authenticate_user,
     build_token_response,
@@ -13,6 +24,18 @@ from app.services.auth_service import (
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
+
+
+def _authenticate_non_admin_user(db: Session, email: str, password: str) -> User:
+    """Keep regular sign-in endpoints separate from the administrator portal."""
+    user = authenticate_user(db, email, password)
+    if user.role == UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid credentials.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
 
 
 @router.post(
@@ -33,14 +56,55 @@ def register(
 @router.post(
     "/login",
     response_model=TokenResponse,
-    summary="Authenticate user with email and password",
+    summary="Authenticate a customer or property owner",
 )
 def login(
     payload: UserLoginRequest,
     db: Session = Depends(get_db),
 ) -> TokenResponse:
-    """Authenticate a customer, property owner, or admin using JSON credentials."""
-    user = authenticate_user(db, payload.email, payload.password)
+    """Authenticate non-administrator users with email and password."""
+    user = _authenticate_non_admin_user(db, payload.email, payload.password)
+    return build_token_response(user)
+
+
+@router.post(
+    "/admin/login",
+    response_model=TokenResponse,
+    summary="Authenticate an administrator",
+)
+def admin_login(
+    payload: AdminLoginRequest,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    """Authenticate via configured admin credentials and issue an admin JWT."""
+    username = settings.ADMIN_USERNAME.strip()
+    password_hash = settings.ADMIN_PASSWORD_HASH.strip()
+    if not username or not password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Administrator login is not configured on the server.",
+        )
+
+    username_matches = compare_digest(payload.username, username)
+    password_matches = verify_password(payload.password, password_hash)
+    if not (username_matches and password_matches):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid administrator credentials.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user = db.execute(
+        select(User)
+        .where(User.role == UserRole.ADMIN, User.is_active.is_(True))
+        .order_by(User.id.asc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No active administrator account is available.",
+        )
     return build_token_response(user)
 
 
@@ -54,7 +118,7 @@ def login_for_access_token(
     db: Session = Depends(get_db),
 ) -> TokenResponse:
     """Authenticate via OAuth2 form data (username=email, password) for Swagger/OAuth2 clients."""
-    user = authenticate_user(db, form_data.username, form_data.password)
+    user = _authenticate_non_admin_user(db, form_data.username, form_data.password)
     return build_token_response(user)
 
 

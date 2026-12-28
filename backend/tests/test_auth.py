@@ -3,6 +3,7 @@ import unittest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token, hash_password, verify_password
 from app.database.connection import SessionLocal, engine, get_db
 from app.main import app
@@ -13,6 +14,11 @@ class TestAuthentication(unittest.TestCase):
     """Integration tests for registration, login, JWT tokens, and RBAC."""
 
     def setUp(self) -> None:
+        self.original_admin_username = settings.ADMIN_USERNAME
+        self.original_admin_password_hash = settings.ADMIN_PASSWORD_HASH
+        settings.ADMIN_USERNAME = "admin"
+        settings.ADMIN_PASSWORD_HASH = hash_password("AdminPass123")
+
         self.connection = engine.connect()
         self.transaction = self.connection.begin()
         self.db = SessionLocal(
@@ -34,6 +40,8 @@ class TestAuthentication(unittest.TestCase):
         self.db.close()
         self.transaction.rollback()
         self.connection.close()
+        settings.ADMIN_USERNAME = self.original_admin_username
+        settings.ADMIN_PASSWORD_HASH = self.original_admin_password_hash
 
     def test_password_hashing_and_jwt_round_trip(self) -> None:
         hashed = hash_password("SecurePass123")
@@ -178,7 +186,7 @@ class TestAuthentication(unittest.TestCase):
         self.db.add(admin)
         self.db.commit()
 
-        # Login each role via /login and OAuth2 /token
+        # Standard accounts use /login; administrators use the dedicated endpoint.
         cust_login = self.client.post(
             "/api/v1/auth/login",
             json={"email": "customer@nawathena.lk", "password": "CustomerPass1"},
@@ -194,12 +202,30 @@ class TestAuthentication(unittest.TestCase):
         owner_token = owner_login.json()["access_token"]
 
         admin_token_res = self.client.post(
-            "/api/v1/auth/token",
-            data={"username": "admin@nawathena.lk", "password": "AdminPass123"},
+            "/api/v1/auth/admin/login",
+            json={"username": "admin", "password": "AdminPass123"},
         )
         self.assertEqual(admin_token_res.status_code, 200)
         admin_token = admin_token_res.json()["access_token"]
         self.assertEqual(admin_token_res.json()["user"]["role"], "admin")
+
+        regular_admin_login = self.client.post(
+            "/api/v1/auth/login",
+            json={"email": "admin@nawathena.lk", "password": "AdminPass123"},
+        )
+        self.assertEqual(regular_admin_login.status_code, 401)
+
+        regular_admin_oauth = self.client.post(
+            "/api/v1/auth/token",
+            data={"username": "admin@nawathena.lk", "password": "AdminPass123"},
+        )
+        self.assertEqual(regular_admin_oauth.status_code, 401)
+
+        rejected_admin_username = self.client.post(
+            "/api/v1/auth/admin/login",
+            json={"username": "wrong", "password": "AdminPass123"},
+        )
+        self.assertEqual(rejected_admin_username.status_code, 401)
 
         # Invalid password rejected
         bad_login = self.client.post(
