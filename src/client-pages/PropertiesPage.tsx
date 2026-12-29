@@ -226,7 +226,7 @@ export function PropertiesPage() {
 
     const parsedMin = applied.minRent ? Number(applied.minRent) : undefined
     const parsedMax = applied.maxRent ? Number(applied.maxRent) : undefined
-    const parsedLandmarkId = applied.landmarkId ?? undefined
+    const parsedLandmarkId = applied.landmarkId.trim() || undefined
 
     propertyService
       .searchProperties({

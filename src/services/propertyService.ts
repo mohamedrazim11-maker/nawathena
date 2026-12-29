@@ -40,8 +40,12 @@ function buildSearchParams(params?: PropertyFilterParams): URLSearchParams {
     }
   }
   if (params.q?.trim()) searchParams.set('q', params.q.trim())
-  if (params.landmark_id !== undefined && params.landmark_id !== null) {
-    searchParams.set('landmark_id', String(params.landmark_id))
+  if (
+    params.landmark_id !== undefined &&
+    params.landmark_id !== null &&
+    String(params.landmark_id).trim() !== ''
+  ) {
+    searchParams.set('landmark_id', String(params.landmark_id).trim())
   }
   if (params.near_lat !== undefined && params.near_lat !== null) {
     searchParams.set('near_lat', String(params.near_lat))

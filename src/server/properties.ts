@@ -325,9 +325,8 @@ export async function listProperties(
   let latitude: number | null = null
   let longitude: number | null = null
 
-  if (params.has('landmark_id')) {
-    const landmarkId = params.get('landmark_id')?.trim()
-    if (!landmarkId) throw new ApiError(422, 'Invalid landmark_id.')
+  const landmarkId = params.get('landmark_id')?.trim()
+  if (landmarkId) {
     const { data: landmark, error } = await supabase
       .from('landmarks')
       .select('id,name,category,district,town,latitude,longitude,created_at,updated_at')

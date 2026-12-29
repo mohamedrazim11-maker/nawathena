@@ -128,6 +128,25 @@ export function mapUniqueConstraintError(
   )
 }
 
+const LEGACY_PROFILE_COLUMNS =
+  'id,full_name,email,phone,secondary_phone,whatsapp_phone,role,is_active,is_verified,created_at,updated_at'
+
+function isMissingDbRoutineOrColumn(
+  error: { code?: string; message?: string } | null | undefined,
+): boolean {
+  if (!error) return false
+  const code = String(error.code ?? '').toUpperCase()
+  const message = String(error.message ?? '').toLowerCase()
+  return (
+    code === 'PGRST202' ||
+    code === 'PGRST204' ||
+    code === '42883' ||
+    code === '42703' ||
+    message.includes('could not find the function') ||
+    message.includes('does not exist')
+  )
+}
+
 export async function checkRegistrationConflicts(
   supabase: SupabaseClient,
   email: string,
@@ -141,6 +160,13 @@ export async function checkRegistrationConflicts(
   })
 
   if (error) {
+    if (isMissingDbRoutineOrColumn(error)) {
+      return {
+        email_exists_in_role: false,
+        phone_exists_in_role: false,
+        email_has_other_role: false,
+      }
+    }
     throw new ApiError(500, 'Unable to verify registration availability.')
   }
 
@@ -169,6 +195,9 @@ export async function checkPhoneConflictInRole(
     p_exclude_profile_id: excludeProfileId ?? null,
   })
   if (error) {
+    if (isMissingDbRoutineOrColumn(error)) {
+      return false
+    }
     throw new ApiError(500, 'Unable to verify mobile number availability.')
   }
   return Boolean(data)
@@ -183,6 +212,15 @@ export async function getProfilesForAuthUser(
     .select(PROFILE_COLUMNS)
     .eq('auth_user_id', authUserId)
     .order('created_at', { ascending: true })
+
+  if (error && isMissingDbRoutineOrColumn(error)) {
+    const legacy = await supabase
+      .from('profiles')
+      .select(LEGACY_PROFILE_COLUMNS)
+      .eq('id', authUserId)
+    if (legacy.error) throw new ApiError(500, 'Unable to load your profile.')
+    return ((legacy.data as unknown as Record<string, unknown>[]) ?? []).map(mapProfile)
+  }
 
   if (error) throw new ApiError(500, 'Unable to load your profile.')
   return ((data as unknown as Record<string, unknown>[]) ?? []).map(mapProfile)
@@ -238,11 +276,27 @@ async function ensureProfile(
     insertPayload.id = authUser.id
   }
 
-  const { data: inserted, error: insertError } = await supabase
+  const primaryInsert = await supabase
     .from('profiles')
     .insert(insertPayload)
     .select(PROFILE_COLUMNS)
     .single()
+
+  let inserted: Record<string, unknown> | null =
+    (primaryInsert.data as unknown as Record<string, unknown> | null) ?? null
+  let insertError = primaryInsert.error
+
+  if (insertError && isMissingDbRoutineOrColumn(insertError)) {
+    const legacyPayload: Record<string, unknown> = { ...insertPayload, id: authUser.id }
+    delete legacyPayload.auth_user_id
+    const legacyInsert = await supabase
+      .from('profiles')
+      .insert(legacyPayload)
+      .select(LEGACY_PROFILE_COLUMNS)
+      .single()
+    inserted = (legacyInsert.data as unknown as Record<string, unknown> | null) ?? null
+    insertError = legacyInsert.error
+  }
 
   if (insertError) {
     const mapped = mapUniqueConstraintError(insertError, data.role)

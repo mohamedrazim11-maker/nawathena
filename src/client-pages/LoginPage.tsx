@@ -261,10 +261,6 @@ export function LoginPage() {
           <p className="auth-footer">
             {t('New to Nawathena?')} <Link to="/register">{t('Create an account')}</Link>
           </p>
-          <p className="auth-footer">
-            {t('Administrator?')}{' '}
-            <Link to="/adminNawathen/login">{t('Sign in to the admin portal')}</Link>
-          </p>
         </div>
       </section>
     </main>

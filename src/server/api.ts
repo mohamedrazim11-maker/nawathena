@@ -1006,7 +1006,11 @@ async function handleApiRequest(
     return json(await createProperty(supabase, request, body), 201)
   }
 
-  if (resource === 'properties' && sub === 'search' && request.method === 'GET') {
+  if (
+    ((resource === 'properties' && sub === 'search') ||
+      (resource === 'search' && sub === 'properties')) &&
+    request.method === 'GET'
+  ) {
     return json(await listProperties(supabase, request, undefined, 24))
   }
 
