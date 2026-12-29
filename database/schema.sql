@@ -48,11 +48,29 @@ CREATE TABLE properties (
   location GEOGRAPHY(Point, 4326) NOT NULL,
   facilities JSONB NOT NULL DEFAULT '[]'::jsonb,
   max_occupants INTEGER,
+  rental_basis TEXT NOT NULL DEFAULT 'per_person'
+    CHECK (rental_basis IN ('per_person', 'per_members')),
+  member_count INTEGER,
+  availability_status TEXT NOT NULL DEFAULT 'available'
+    CHECK (availability_status IN ('available', 'pre_booked', 'not_available')),
   is_available BOOLEAN NOT NULL DEFAULT true,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'archived')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Safe upgrade for databases created before rental and availability-status fields were added.
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS rental_basis TEXT NOT NULL DEFAULT 'per_person';
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS member_count INTEGER;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS availability_status TEXT NOT NULL DEFAULT 'available';
+ALTER TABLE properties DROP CONSTRAINT IF EXISTS properties_rental_basis_check;
+ALTER TABLE properties ADD CONSTRAINT properties_rental_basis_check
+  CHECK (rental_basis IN ('per_person', 'per_members'));
+ALTER TABLE properties DROP CONSTRAINT IF EXISTS properties_availability_status_check;
+ALTER TABLE properties ADD CONSTRAINT properties_availability_status_check
+  CHECK (availability_status IN ('available', 'pre_booked', 'not_available'));
+UPDATE properties
+SET availability_status = CASE WHEN is_available THEN 'available' ELSE 'not_available' END;
 
 -- Property images (Cloudinary-backed)
 CREATE TABLE property_images (

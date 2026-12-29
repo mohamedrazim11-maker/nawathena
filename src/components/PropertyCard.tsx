@@ -51,6 +51,15 @@ export function PropertyCard({
   )
   const coverImage =
     property.images.find((img) => img.is_primary) || property.images[0]
+  const availabilityStatus =
+    property.availability_status ||
+    (property.is_available ? 'available' : 'not_available')
+  const availabilityLabel =
+    availabilityStatus === 'pre_booked'
+      ? t('Pre-booked')
+      : availabilityStatus === 'available'
+        ? t('Available')
+        : t('Unavailable')
 
   const handleToggleFavourite = async (
     event: React.MouseEvent<HTMLButtonElement>,
@@ -90,8 +99,8 @@ export function PropertyCard({
             <Heart size={18} fill={saved ? 'currentColor' : 'none'} />
           </button>
         )}
-        <span className={`availability-badge nw-card-status ${property.is_available ? 'is-available' : 'is-unavailable'}`}>
-          {property.is_available ? t('Available') : t('Unavailable')}
+        <span className={`availability-badge nw-card-status ${availabilityStatus === 'available' ? 'is-available' : 'is-unavailable'}`}>
+          {availabilityLabel}
         </span>
         <div className="nw-card-body">
           <div>
@@ -159,12 +168,15 @@ export function PropertyCard({
           {t(ACCOMMODATION_TYPE_LABELS[property.accommodation_type])}
         </span>
         <span
-          className={`availability-badge ${property.is_available ? 'is-available' : 'is-unavailable'
+          className={`availability-badge ${availabilityStatus === 'available' ? 'is-available' : 'is-unavailable'
             }`}
         >
-          {property.is_available ? (
+          {availabilityStatus === 'available' ? (
             <>
               <CheckCircle2 size={14} />{t("Available")}</>
+          ) : availabilityStatus === 'pre_booked' ? (
+            <>
+              <ToggleRight size={14} />{t("Pre-booked")}</>
           ) : (
             <>
               <XCircle size={14} />{t("Unavailable")}</>

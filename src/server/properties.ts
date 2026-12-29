@@ -6,6 +6,7 @@ export const propertyProjection = `
   SELECT p.id, p.owner_id, p.title, p.description, p.accommodation_type,
     p.monthly_rent, p.security_deposit, p.district, p.town, p.address,
     p.latitude, p.longitude, p.facilities, p.max_occupants, p.is_available,
+    p.rental_basis, p.member_count, p.availability_status,
     p.status, p.created_at, p.updated_at,
     jsonb_build_object(
       'id', u.id, 'full_name', u.full_name,
@@ -125,10 +126,44 @@ function normalizePropertyFields(payload: Record<string, unknown>, create: boole
       normalized.max_occupants = count
     }
   }
-  if ('is_available' in payload || create) {
-    const value = payload.is_available ?? true
+  if ('rental_basis' in payload || create) {
+    const basis = String(payload.rental_basis ?? 'per_person')
+    if (!['per_person', 'per_members'].includes(basis)) {
+      throw new ApiError(422, 'rental_basis must be per_person or per_members.')
+    }
+    normalized.rental_basis = basis
+  }
+  if ('member_count' in payload || create) {
+    const value = payload.member_count
+    if (value === null || value === undefined) {
+      normalized.member_count = null
+    } else {
+      const count = Number(value)
+      if (!Number.isInteger(count) || count < 1 || count > 100) {
+        throw new ApiError(422, 'member_count must be between 1 and 100.')
+      }
+      normalized.member_count = count
+    }
+  }
+  if ('availability_status' in payload || create) {
+    const status = String(payload.availability_status ?? 'available')
+    if (!['available', 'pre_booked', 'not_available'].includes(status)) {
+      throw new ApiError(422, 'Invalid availability_status.')
+    }
+    normalized.availability_status = status
+  }
+  if ('is_available' in payload || 'availability_status' in payload || create) {
+    let value = payload.is_available
+    if ('availability_status' in payload) {
+      value = String(payload.availability_status) === 'available'
+    } else if (typeof value !== 'boolean') {
+      value = String(payload.availability_status ?? 'available') === 'available'
+    }
     if (typeof value !== 'boolean') throw new ApiError(422, 'is_available must be a boolean.')
     normalized.is_available = value
+    if (!('availability_status' in payload)) {
+      normalized.availability_status = value ? 'available' : 'not_available'
+    }
   }
   return normalized
 }
@@ -305,15 +340,18 @@ export async function createProperty(request: NextRequest, payload: Record<strin
       `INSERT INTO properties (
         owner_id, title, description, accommodation_type, monthly_rent,
         security_deposit, district, town, address, latitude, longitude,
-        location, facilities, max_occupants, is_available, status
+        location, facilities, max_occupants, rental_basis, member_count,
+        availability_status, is_available, status
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-        ST_SetSRID(ST_MakePoint($12, $10), 4326), $13::jsonb, $14, $15, 'approved')
+        ST_SetSRID(ST_MakePoint($12, $10), 4326), $13::jsonb, $14, $15, $16,
+        $17, $18, 'approved')
        RETURNING id`,
       [
         owner.id, data.title, data.description, data.accommodation_type, data.monthly_rent,
         data.security_deposit, data.district, data.town, data.address,
         data.latitude, data.longitude, data.longitude, JSON.stringify(data.facilities),
-        data.max_occupants, data.is_available,
+        data.max_occupants, data.rental_basis, data.member_count,
+        data.availability_status, data.is_available,
       ],
     )
     const propertyId = inserted.rows[0].id
@@ -348,7 +386,7 @@ export async function updateProperty(
   const allowed = new Set([
     'title', 'description', 'accommodation_type', 'monthly_rent', 'security_deposit',
     'district', 'town', 'address', 'latitude', 'longitude', 'facilities',
-    'max_occupants', 'is_available',
+    'max_occupants', 'rental_basis', 'member_count', 'availability_status', 'is_available',
   ])
   const data = normalizePropertyFields(payload, false)
   const keys = Object.keys(data).filter((key) => allowed.has(key))

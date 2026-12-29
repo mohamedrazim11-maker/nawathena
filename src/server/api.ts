@@ -130,6 +130,8 @@ const propertyJsonProjection = `jsonb_build_object(
   'security_deposit', p.security_deposit, 'district', p.district, 'town', p.town,
   'address', p.address, 'latitude', p.latitude, 'longitude', p.longitude,
   'facilities', p.facilities, 'max_occupants', p.max_occupants,
+  'rental_basis', p.rental_basis, 'member_count', p.member_count,
+  'availability_status', p.availability_status,
   'is_available', p.is_available, 'status', p.status,
   'created_at', p.created_at, 'updated_at', p.updated_at,
   'owner', jsonb_build_object(
@@ -482,7 +484,7 @@ export const handleApi: ApiHandler = async (request, context) => {
       const result = await pool.query(
         `SELECT
           COUNT(*)::int AS total_properties,
-          COUNT(*) FILTER (WHERE is_available AND status = 'approved')::int AS active_properties,
+          COUNT(*) FILTER (WHERE availability_status = 'available' AND status = 'approved')::int AS active_properties,
           COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_approval_properties,
           COUNT(*) FILTER (WHERE NOT is_available)::int AS unavailable_properties
          FROM properties WHERE owner_id = $1`,
@@ -537,9 +539,22 @@ export const handleApi: ApiHandler = async (request, context) => {
       }
       if (parts.length === 3 && parts[2] === 'availability' && method === 'PATCH') {
         const available = body.is_available
-        if (typeof available !== 'boolean') throw new ApiError(422, 'is_available must be a boolean.')
+        const availabilityStatus =
+          typeof body.availability_status === 'string'
+            ? body.availability_status
+            : null
+        if (typeof available !== 'boolean' && !['available', 'pre_booked', 'not_available'].includes(availabilityStatus || '')) {
+          throw new ApiError(422, 'Provide is_available or a valid availability_status.')
+        }
         const { property } = await assertPropertyOwner(request, propertyId)
-        await pool.query('UPDATE properties SET is_available = $1, updated_at = NOW() WHERE id = $2', [available, propertyId])
+        const status = ['available', 'pre_booked', 'not_available'].includes(availabilityStatus || '')
+          ? availabilityStatus
+          : (available ? 'available' : 'not_available')
+        await pool.query(
+          `UPDATE properties SET availability_status = $1,
+           is_available = $2, updated_at = NOW() WHERE id = $3`,
+          [status, status === 'available', property.id],
+        )
         return json(await getProperty(property.id))
       }
       if (parts.length === 3 && parts[2] === 'report' && method === 'POST') {
@@ -889,9 +904,22 @@ export const handleApi: ApiHandler = async (request, context) => {
     if (parts[0] === 'admin' && parts[1] === 'properties' && /^\d+$/.test(parts[2] ?? '') && parts[3] === 'availability' && method === 'PATCH') {
       await requireRole(request, 'admin')
       const propertyId = idFrom(parts[2], 'property_id')
-      if (typeof body.is_available !== 'boolean') throw new ApiError(422, 'is_available must be a boolean.')
+      const availabilityStatus =
+        typeof body.availability_status === 'string'
+          ? body.availability_status
+          : null
+      if (typeof body.is_available !== 'boolean' && !['available', 'pre_booked', 'not_available'].includes(availabilityStatus || '')) {
+        throw new ApiError(422, 'Provide is_available or a valid availability_status.')
+      }
+      const status = ['available', 'pre_booked', 'not_available'].includes(availabilityStatus || '')
+        ? availabilityStatus
+        : (body.is_available ? 'available' : 'not_available')
       await getProperty(propertyId)
-      await pool.query('UPDATE properties SET is_available = $1, updated_at = NOW() WHERE id = $2', [body.is_available, propertyId])
+      await pool.query(
+        `UPDATE properties SET availability_status = $1,
+         is_available = $2, updated_at = NOW() WHERE id = $3`,
+        [status, status === 'available', propertyId],
+      )
       return json(await getProperty(propertyId))
     }
     if (path === 'admin/reports' && method === 'GET') {

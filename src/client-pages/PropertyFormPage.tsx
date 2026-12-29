@@ -12,12 +12,15 @@ import { propertyService } from '../services/propertyService'
 import {
   ACCOMMODATION_TYPE_OPTIONS,
   COMMON_FACILITIES,
+  SRI_LANKA_DISTRICT_CITIES,
   SRI_LANKA_DISTRICT_COORDS,
 } from '../types/property'
 import type {
   AccommodationType,
+  PropertyAvailabilityStatus,
   PropertyCreatePayload,
   PropertyImage,
+  RentalBasis,
 } from '../types/property'
 
 export function PropertyFormPage() {
@@ -43,6 +46,10 @@ export function PropertyFormPage() {
   const [latitude, setLatitude] = useState('6.9271')
   const [longitude, setLongitude] = useState('79.8612')
   const [maxOccupants, setMaxOccupants] = useState('')
+  const [rentalBasis, setRentalBasis] = useState<RentalBasis>('per_person')
+  const [memberCount, setMemberCount] = useState('')
+  const [availabilityStatus, setAvailabilityStatus] =
+    useState<PropertyAvailabilityStatus>('available')
   const [isAvailable, setIsAvailable] = useState(true)
   const [facilities, setFacilities] = useState<string[]>(['Wi-Fi'])
   const [customFacility, setCustomFacility] = useState('')
@@ -78,6 +85,13 @@ export function PropertyFormPage() {
         setMaxOccupants(
           prop.max_occupants !== null ? String(prop.max_occupants) : '',
         )
+        setRentalBasis(prop.rental_basis || 'per_person')
+        setMemberCount(
+          prop.member_count !== null && prop.member_count !== undefined
+            ? String(prop.member_count)
+            : '',
+        )
+        setAvailabilityStatus(prop.availability_status || (prop.is_available ? 'available' : 'not_available'))
         setIsAvailable(prop.is_available)
         setFacilities(prop.facilities)
         setDescription(prop.description || '')
@@ -101,6 +115,8 @@ export function PropertyFormPage() {
 
   const handleDistrictChange = (selectedDistrict: string) => {
     setDistrict(selectedDistrict)
+    const cities = SRI_LANKA_DISTRICT_CITIES[selectedDistrict] || []
+    setTown(cities[0] || '')
     const coords = SRI_LANKA_DISTRICT_COORDS[selectedDistrict]
     if (coords && !isEditMode) {
       setLatitude(String(coords.latitude))
@@ -162,7 +178,12 @@ export function PropertyFormPage() {
       longitude: parsedLng,
       facilities,
       max_occupants: maxOccupants.trim() ? Number(maxOccupants) : null,
-      is_available: isAvailable,
+      rental_basis: rentalBasis,
+      member_count: rentalBasis === 'per_members' && memberCount.trim()
+        ? Number(memberCount)
+        : null,
+      availability_status: availabilityStatus,
+      is_available: availabilityStatus === 'available',
     }
 
     setIsSubmitting(true)
@@ -289,7 +310,35 @@ export function PropertyFormPage() {
                   onChange={(e) => setMaxOccupants(e.target.value)}
                 />
               </div>
+              <div className="field-group">
+                <label htmlFor="prop-rental-basis">{t("Rental basis")}</label>
+                <select
+                  id="prop-rental-basis"
+                  className="form-control"
+                  value={rentalBasis}
+                  onChange={(e) => setRentalBasis(e.target.value as RentalBasis)}
+                >
+                  <option value="per_person">{t("Per person")}</option>
+                  <option value="per_members">{t("Per member count")}</option>
+                </select>
+              </div>
             </div>
+
+            {rentalBasis === 'per_members' && (
+              <div className="field-group">
+                <label htmlFor="prop-member-count">{t("Number of members")}</label>
+                <input
+                  id="prop-member-count"
+                  className="form-control"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={memberCount}
+                  onChange={(e) => setMemberCount(e.target.value)}
+                  required
+                />
+              </div>
+            )}
 
             <div className="field-row">
               <div className="field-group">
@@ -331,7 +380,7 @@ export function PropertyFormPage() {
                   value={district}
                   onChange={(e) => handleDistrictChange(e.target.value)}
                 >
-                  {Object.keys(SRI_LANKA_DISTRICT_COORDS).map((districtName) => (
+                  {Object.keys(SRI_LANKA_DISTRICT_CITIES).map((districtName) => (
                     <option key={districtName} value={districtName}>
                       {districtName}
                     </option>
@@ -340,16 +389,18 @@ export function PropertyFormPage() {
               </div>
 
               <div className="field-group">
-                <label htmlFor="prop-town">{t("Town / Suburb")}</label>
-                <input
+                <label htmlFor="prop-town">{t("City / Town")}</label>
+                <select
                   id="prop-town"
                   className="form-control"
-                  type="text"
-                  placeholder={t("e.g., Katubedda")}
                   value={town}
                   onChange={(e) => setTown(e.target.value)}
                   required
-                />
+                >
+                  {(SRI_LANKA_DISTRICT_CITIES[district] || []).map((city) => (
+                    <option key={city} value={city}>{city}</option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -483,14 +534,23 @@ export function PropertyFormPage() {
               onQueuedImagesChange={setQueuedImages}
             />
 
-            <label className="checkbox-inline availability-switch">
-              <input
-                type="checkbox"
-                checked={isAvailable}
-                onChange={(e) => setIsAvailable(e.target.checked)}
-              />
-              <span>{t("This property is currently available for rent")}</span>
-            </label>
+            <div className="field-group">
+              <label htmlFor="prop-availability-status">{t("Availability status")}</label>
+              <select
+                id="prop-availability-status"
+                className="form-control"
+                value={availabilityStatus}
+                onChange={(e) => {
+                  const nextStatus = e.target.value as PropertyAvailabilityStatus
+                  setAvailabilityStatus(nextStatus)
+                  setIsAvailable(nextStatus === 'available')
+                }}
+              >
+                <option value="available">{t("Available")}</option>
+                <option value="pre_booked">{t("Pre-booked")}</option>
+                <option value="not_available">{t("Not available")}</option>
+              </select>
+            </div>
 
             <div className="form-submit-row">
               <Link to="/my-properties" className="btn btn-ghost">{t("Cancel")}</Link>

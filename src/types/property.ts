@@ -13,6 +13,8 @@ export type AccommodationType =
   | 'short_term'
 
 export type PropertyStatus = 'pending' | 'approved' | 'rejected' | 'archived'
+export type PropertyAvailabilityStatus = 'available' | 'pre_booked' | 'not_available'
+export type RentalBasis = 'per_person' | 'per_members'
 
 export interface PropertyOwnerSummary {
   id: number
@@ -126,6 +128,9 @@ export interface Property {
   longitude: number
   facilities: string[]
   max_occupants: number | null
+  rental_basis: RentalBasis
+  member_count: number | null
+  availability_status: PropertyAvailabilityStatus
   is_available: boolean
   status: PropertyStatus
   created_at: string
@@ -157,6 +162,9 @@ export interface PropertyCreatePayload {
   longitude: number
   facilities: string[]
   max_occupants?: number | null
+  rental_basis: RentalBasis
+  member_count?: number | null
+  availability_status: PropertyAvailabilityStatus
   is_available: boolean
 }
 
