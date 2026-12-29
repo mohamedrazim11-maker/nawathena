@@ -1,41 +1,74 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { NextRequest } from 'next/server'
 import { ApiError, requireRole, type UserRecord } from './auth'
-import { pool } from './db'
+import type { Property } from '@/types/property'
 
-export const propertyProjection = `
-  SELECT p.id, p.owner_id, p.title, p.description, p.accommodation_type,
-    p.monthly_rent, p.security_deposit, p.district, p.town, p.address,
-    p.latitude, p.longitude, p.facilities, p.max_occupants,
-    COALESCE((
-      SELECT jsonb_agg(method)
-      FROM jsonb_array_elements_text(p.contact_methods) AS method
-      WHERE (method = 'call' AND u.phone IS NOT NULL)
-        OR (method = 'whatsapp' AND u.whatsapp_phone IS NOT NULL)
-    ), '[]'::jsonb) AS contact_methods,
-    p.is_available,
-    p.rental_basis, p.member_count, p.availability_status,
-    p.status, p.created_at, p.updated_at,
-    jsonb_build_object(
-      'id', u.id, 'full_name', u.full_name,
-      'has_mobile_number', u.phone IS NOT NULL,
-      'has_secondary_number', u.secondary_phone IS NOT NULL,
-      'has_whatsapp_number', u.whatsapp_phone IS NOT NULL
-    ) AS owner,
-    COALESCE((
-      SELECT jsonb_agg(jsonb_build_object(
-        'id', i.id, 'image_url', i.image_url, 'public_id', i.public_id,
-        'is_primary', i.is_primary, 'display_order', i.display_order
-      ) ORDER BY i.is_primary DESC, i.display_order, i.id)
-      FROM property_images i WHERE i.property_id = p.id
-    ), '[]'::jsonb) AS images`
+export const PROPERTY_COLUMNS = 'id,owner_id,title,description,accommodation_type,monthly_rent,security_deposit,district,town,address,latitude,longitude,facilities,max_occupants,rental_basis,member_count,availability_status,contact_methods,is_available,status,created_at,updated_at'
 
-export async function getProperty(id: number) {
-  const result = await pool.query(
-    `${propertyProjection} FROM properties p JOIN users u ON u.id = p.owner_id WHERE p.id = $1`,
-    [id],
+export const PROPERTY_SELECT = PROPERTY_COLUMNS
+
+type PropertyRow = Record<string, any>
+
+function first<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value[0] ?? null
+  return value ?? null
+}
+
+function mapProperty(row: PropertyRow, includeDistance = false): Property {
+  const ownerRow = first<PropertyRow>(row.owner)
+  const imageRows = Array.isArray(row.images) ? row.images : []
+  const owner = ownerRow
+    ? {
+        id: String(ownerRow.id),
+        full_name: String(ownerRow.full_name),
+        has_mobile_number: Boolean(ownerRow.phone),
+        has_secondary_number: Boolean(ownerRow.secondary_phone),
+        has_whatsapp_number: Boolean(ownerRow.whatsapp_phone),
+      }
+    : null
+
+  const methods: Array<'call' | 'whatsapp'> = (row.contact_methods ?? []).filter(
+    (method: string) =>
+      (method === 'call' && ownerRow?.phone) ||
+      (method === 'whatsapp' && ownerRow?.whatsapp_phone),
   )
-  if (!result.rows[0]) throw new ApiError(404, `Property with ID ${id} was not found.`)
-  return result.rows[0]
+
+  return {
+    id: String(row.id),
+    owner_id: String(row.owner_id),
+    title: String(row.title),
+    description: (row.description as string | null) ?? null,
+    accommodation_type: row.accommodation_type,
+    monthly_rent: row.monthly_rent,
+    security_deposit: (row.security_deposit as string | number | null) ?? null,
+    district: String(row.district),
+    town: String(row.town),
+    address: String(row.address),
+    latitude: Number(row.latitude),
+    longitude: Number(row.longitude),
+    facilities: Array.isArray(row.facilities) ? row.facilities : [],
+    max_occupants: row.max_occupants ?? null,
+    rental_basis: row.rental_basis,
+    member_count: row.member_count ?? null,
+    availability_status: row.availability_status,
+    contact_methods: methods,
+    is_available: Boolean(row.is_available),
+    status: row.status,
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at),
+    owner,
+    images: imageRows.map((image: PropertyRow) => ({
+      id: String(image.id),
+      image_url: String(image.image_url),
+      public_id: (image.public_id as string | null) ?? null,
+      is_primary: Boolean(image.is_primary),
+      display_order: Number(image.display_order),
+    })),
+    straight_line_distance_km:
+      includeDistance && row.straight_line_distance_km !== null && row.straight_line_distance_km !== undefined
+        ? Number(row.straight_line_distance_km)
+        : null,
+  }
 }
 
 function intParam(value: string | null, fallback: number, min: number, max: number) {
@@ -183,24 +216,61 @@ function normalizePropertyFields(payload: Record<string, unknown>, create: boole
   return normalized
 }
 
-async function assertOwnerContactMethods(ownerId: number, methods: unknown) {
+async function assertOwnerContactMethods(
+  supabase: SupabaseClient,
+  ownerId: string,
+  methods: unknown,
+) {
   if (!Array.isArray(methods)) {
     throw new ApiError(422, 'Select at least one valid contact method.')
   }
-  const owner = await pool.query<{ phone: string | null; whatsapp_phone: string | null }>(
-    'SELECT phone, whatsapp_phone FROM users WHERE id = $1',
-    [ownerId],
-  )
-  const contacts = owner.rows[0]
-  if (methods.includes('call') && !contacts?.phone) {
+  const { data: owner, error } = await supabase
+    .from('profiles')
+    .select('phone,whatsapp_phone')
+    .eq('id', ownerId)
+    .maybeSingle()
+  if (error) throw new ApiError(500, 'Unable to load owner contact details.')
+  if (!owner) throw new ApiError(404, 'Property owner was not found.')
+  if (methods.includes('call') && !owner.phone) {
     throw new ApiError(422, 'Add a mobile number to your profile before enabling calls.')
   }
-  if (methods.includes('whatsapp') && !contacts?.whatsapp_phone) {
+  if (methods.includes('whatsapp') && !owner.whatsapp_phone) {
     throw new ApiError(422, 'Add a WhatsApp number to your profile before enabling WhatsApp.')
   }
 }
 
+function haversineKm(
+  latitudeA: number,
+  longitudeA: number,
+  latitudeB: number,
+  longitudeB: number,
+): number {
+  const radius = 6371
+  const toRadians = (value: number) => (value * Math.PI) / 180
+  const dLat = toRadians(latitudeB - latitudeA)
+  const dLon = toRadians(longitudeB - longitudeA)
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(latitudeA)) *
+      Math.cos(toRadians(latitudeB)) *
+      Math.sin(dLon / 2) ** 2
+  return 2 * radius * Math.asin(Math.sqrt(a))
+}
+
+export async function getProperty(supabase: SupabaseClient, id: string) {
+  const { data, error } = await supabase
+    .from('properties')
+    .select(PROPERTY_SELECT)
+    .eq('id', id)
+    .maybeSingle()
+
+  if (error) throw new ApiError(500, 'Unable to load the property.')
+  if (!data) throw new ApiError(404, `Property with ID ${id} was not found.`)
+  return mapProperty(data as unknown as PropertyRow)
+}
+
 export async function listProperties(
+  supabase: SupabaseClient,
   request: NextRequest,
   owner?: UserRecord,
   defaultLimit = 24,
@@ -208,89 +278,76 @@ export async function listProperties(
   const params = request.nextUrl.searchParams
   const limit = intParam(params.get('limit'), defaultLimit, 1, 100)
   const offset = intParam(params.get('offset'), 0, 0, 1_000_000)
-  const values: Array<string | number | boolean | string[]> = []
-  const filters: string[] = []
-  const add = (value: string | number | boolean | string[]) => {
-    values.push(value)
-    return `$${values.length}`
-  }
-
-  if (owner) {
-    filters.push(`p.owner_id = ${add(owner.id)}`)
-  } else {
-    filters.push(`p.status IN ('approved', 'pending')`)
-    filters.push(`(
-      EXISTS (SELECT 1 FROM subscriptions s WHERE s.property_id = p.id
-        AND s.status = 'active' AND s.ends_at >= NOW())
-      OR NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.property_id = p.id)
-    )`)
-  }
 
   const types = params.getAll('accommodation_type').filter(Boolean)
   if (types.some((type) => !accommodationTypes.includes(type))) {
     throw new ApiError(422, 'Invalid accommodation type.')
   }
-  if (types.length) filters.push(`p.accommodation_type = ANY(${add(types)}::accommodation_type[])`)
-  for (const [key, column] of [['district', 'p.district'], ['town', 'p.town']] as const) {
-    const value = params.get(key)?.trim()
-    if (value) filters.push(`${column} ILIKE ${add(`%${value}%`)}`)
-  }
 
+  const district = params.get('district')?.trim() || ''
+  const town = params.get('town')?.trim() || ''
   const availability = params.get('is_available')
-  if (availability === 'true' || availability === 'false') {
-    filters.push(`p.is_available = ${add(availability === 'true')}`)
-  } else if (params.get('available_only') === 'true') {
-    filters.push('p.is_available IS TRUE')
-  }
+  const availableOnly = params.get('available_only') === 'true'
+  const minRent = params.get('min_rent')
+  const maxRent = params.get('max_rent')
+  const facilities = cleanFacilities(params.getAll('facilities'))
+  const queryText = params.get('q')?.trim() || ''
 
-  for (const [key, operator] of [['min_rent', '>='], ['max_rent', '<=']] as const) {
-    const raw = params.get(key)
-    if (raw !== null && raw !== '') {
-      const amount = Number(raw)
-      if (!Number.isFinite(amount) || amount < 0) {
-        throw new ApiError(422, `${key} must be a non-negative number.`)
-      }
-      filters.push(`p.monthly_rent ${operator} ${add(amount)}`)
+  let minRentValue: number | null = null
+  let maxRentValue: number | null = null
+  if (minRent !== null && minRent !== '') {
+    minRentValue = Number(minRent)
+    if (!Number.isFinite(minRentValue) || minRentValue < 0) {
+      throw new ApiError(422, 'min_rent must be a non-negative number.')
     }
   }
-  if (
-    params.has('min_rent') &&
-    params.has('max_rent') &&
-    Number(params.get('min_rent')) > Number(params.get('max_rent'))
-  ) {
+  if (maxRent !== null && maxRent !== '') {
+    maxRentValue = Number(maxRent)
+    if (!Number.isFinite(maxRentValue) || maxRentValue < 0) {
+      throw new ApiError(422, 'max_rent must be a non-negative number.')
+    }
+  }
+  if (minRentValue !== null && maxRentValue !== null && minRentValue > maxRentValue) {
     throw new ApiError(400, 'Minimum rent cannot exceed maximum rent.')
   }
 
-  for (const facility of cleanFacilities(params.getAll('facilities'))) {
-    filters.push(`EXISTS (
-      SELECT 1 FROM jsonb_array_elements_text(p.facilities) facility
-      WHERE LOWER(facility) = LOWER(${add(facility)})
-    )`)
-  }
-  const queryText = params.get('q')?.trim()
-  if (queryText) {
-    const pattern = add(`%${queryText}%`)
-    filters.push(`(p.title ILIKE ${pattern} OR p.description ILIKE ${pattern}
-      OR p.address ILIKE ${pattern} OR p.town ILIKE ${pattern} OR p.district ILIKE ${pattern})`)
-  }
-
-  const radius = params.get('radius_km')
+  let searchCenter: {
+    id: string
+    name: string
+    category: string
+    district: string
+    town: string | null
+    latitude: number
+    longitude: number
+    created_at: string
+    updated_at: string
+  } | null = null
   let latitude: number | null = null
   let longitude: number | null = null
-  let searchCenter: Record<string, unknown> | null = null
+
   if (params.has('landmark_id')) {
-    const landmarkId = Number(params.get('landmark_id'))
-    if (!Number.isInteger(landmarkId)) throw new ApiError(422, 'Invalid landmark_id.')
-    const landmark = await pool.query(
-      `SELECT id, name, category, district, town, latitude, longitude, created_at, updated_at
-       FROM landmarks WHERE id = $1`,
-      [landmarkId],
-    )
-    if (!landmark.rows[0]) throw new ApiError(404, `Landmark with ID ${landmarkId} was not found.`)
-    const landmarkData = landmark.rows[0] as Record<string, unknown>
-    searchCenter = landmarkData
-    latitude = Number(landmarkData.latitude)
-    longitude = Number(landmarkData.longitude)
+    const landmarkId = params.get('landmark_id')?.trim()
+    if (!landmarkId) throw new ApiError(422, 'Invalid landmark_id.')
+    const { data: landmark, error } = await supabase
+      .from('landmarks')
+      .select('id,name,category,district,town,latitude,longitude,created_at,updated_at')
+      .eq('id', landmarkId)
+      .maybeSingle()
+    if (error) throw new ApiError(500, 'Unable to load landmarks.')
+    if (!landmark) throw new ApiError(404, `Landmark with ID ${landmarkId} was not found.`)
+    searchCenter = {
+      id: String(landmark.id),
+      name: String(landmark.name),
+      category: landmark.category,
+      district: String(landmark.district),
+      town: (landmark.town as string | null) ?? null,
+      latitude: Number(landmark.latitude),
+      longitude: Number(landmark.longitude),
+      created_at: String(landmark.created_at),
+      updated_at: String(landmark.updated_at),
+    }
+    latitude = searchCenter.latitude
+    longitude = searchCenter.longitude
   } else {
     const lat = params.get('near_lat') ?? params.get('latitude')
     const lng = params.get('near_lng') ?? params.get('longitude')
@@ -307,10 +364,7 @@ export async function listProperties(
     }
   }
 
-  let effectiveRadius = radius === null || radius === '' ? null : Number(radius)
-  if (effectiveRadius !== null && ![1, 3, 5, 10].includes(effectiveRadius)) {
-    throw new ApiError(400, 'Radius must be one of 1, 3, 5, 10 km.')
-  }
+  let effectiveRadius = radiusValue(params.get('radius_km'))
   const usesProximitySearch =
     request.nextUrl.pathname.endsWith('/search/properties') ||
     request.nextUrl.pathname.endsWith('/locations/nearby-properties')
@@ -318,43 +372,104 @@ export async function listProperties(
   if (effectiveRadius !== null && latitude === null) {
     throw new ApiError(400, 'Provide a landmark_id or coordinates when specifying radius_km.')
   }
-  if (latitude !== null && longitude !== null && effectiveRadius !== null) {
-    const point = `ST_SetSRID(ST_MakePoint(${add(longitude)}, ${add(latitude)}), 4326)::geography`
-    filters.push(`ST_DWithin(p.location::geography, ${point}, ${add(effectiveRadius * 1000)})`)
+
+  const select = PROPERTY_SELECT
+
+  let query = supabase.from('properties').select(select)
+  if (owner) {
+    query = query.eq('owner_id', owner.id)
+  } else {
+    query = query.in('status', ['approved', 'pending'])
   }
 
-  const where = filters.length ? `WHERE ${filters.join(' AND ')}` : ''
+  const { data: rows, error } = await query
+  if (error) throw new ApiError(500, 'Unable to load properties.')
+
+  let items = ((rows as unknown as PropertyRow[]) ?? [])
+    .filter((row) => {
+      if (!owner) {
+        const subscriptions = row.subscriptions ?? []
+        const hasActive = subscriptions.some(
+          (subscription: any) =>
+            subscription.status === 'active' &&
+            new Date(subscription.ends_at).getTime() >= Date.now(),
+        )
+        if (subscriptions.length > 0 && !hasActive) return false
+      }
+
+      if (types.length > 0 && !types.includes(row.accommodation_type)) return false
+      if (district && !String(row.district).toLowerCase().includes(district.toLowerCase())) return false
+      if (town && !String(row.town).toLowerCase().includes(town.toLowerCase())) return false
+
+      if (availability === 'true' || availability === 'false') {
+        if (Boolean(row.is_available) !== (availability === 'true')) return false
+      } else if (availableOnly && !row.is_available) {
+        return false
+      }
+
+      if (minRentValue !== null && Number(row.monthly_rent) < minRentValue) return false
+      if (maxRentValue !== null && Number(row.monthly_rent) > maxRentValue) return false
+
+      if (facilities.length > 0) {
+        const propertyFacilities = (row.facilities ?? []).map((facility: string) =>
+          String(facility).toLowerCase(),
+        )
+        if (!facilities.every((facility) => propertyFacilities.includes(facility.toLowerCase()))) {
+          return false
+        }
+      }
+
+      if (queryText) {
+        const haystack = [
+          row.title,
+          row.description,
+          row.address,
+          row.town,
+          row.district,
+        ].filter(Boolean).join(' ').toLowerCase()
+        if (!haystack.includes(queryText.toLowerCase())) return false
+      }
+
+      if (latitude !== null && longitude !== null && effectiveRadius !== null) {
+        const distance = haversineKm(
+          latitude,
+          longitude,
+          Number(row.latitude),
+          Number(row.longitude),
+        )
+        if (distance > effectiveRadius) return false
+      }
+
+      return true
+    })
+    .map((row) => mapProperty(row, latitude !== null && longitude !== null))
+
   const sortBy = params.get('sort_by') ?? (latitude !== null ? 'distance' : 'newest')
   if (!['newest', 'rent_asc', 'rent_desc', 'distance'].includes(sortBy)) {
     throw new ApiError(422, 'Invalid sort_by value.')
   }
-  const orderBy =
-    sortBy === 'rent_asc' ? 'p.monthly_rent ASC, p.id DESC' :
-    sortBy === 'rent_desc' ? 'p.monthly_rent DESC, p.id DESC' :
-    sortBy === 'distance' && latitude !== null && longitude !== null
-      ? `ST_Distance(p.location::geography, ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography), p.id DESC`
-      : 'p.created_at DESC, p.id DESC'
 
-  const count = await pool.query(
-    `SELECT COUNT(*)::int AS total FROM properties p ${where}`,
-    values,
-  )
-  const pageValues = [...values, limit, offset]
-  const page = await pool.query(
-    `${propertyProjection}${latitude !== null && longitude !== null
-      ? `, ROUND((ST_Distance(p.location::geography, ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography) / 1000)::numeric, 3) AS straight_line_distance_km`
-      : ''}
-     FROM properties p JOIN users u ON u.id = p.owner_id ${where}
-     ORDER BY ${orderBy} LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
-    pageValues,
-  )
-  const items = page.rows.map((row) => ({
-    ...row,
-    straight_line_distance_km: row.straight_line_distance_km ?? null,
-  }))
+  if (sortBy === 'rent_asc') {
+    items.sort((a, b) => Number(a.monthly_rent) - Number(b.monthly_rent) || b.id.localeCompare(a.id))
+  } else if (sortBy === 'rent_desc') {
+    items.sort((a, b) => Number(b.monthly_rent) - Number(a.monthly_rent) || b.id.localeCompare(a.id))
+  } else if (sortBy === 'distance' && latitude !== null && longitude !== null) {
+    items.sort((a, b) =>
+      (a.straight_line_distance_km ?? Infinity) -
+        (b.straight_line_distance_km ?? Infinity) || b.id.localeCompare(a.id),
+    )
+  } else {
+    items.sort((a, b) =>
+      b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
+    )
+  }
+
+  const total = items.length
+  const paged = items.slice(offset, offset + limit)
+
   return {
-    items,
-    total: count.rows[0].total,
+    items: paged,
+    total,
     limit,
     offset,
     ...(searchCenter ? { search_center: searchCenter } : {}),
@@ -362,60 +477,85 @@ export async function listProperties(
   }
 }
 
-export async function createProperty(request: NextRequest, payload: Record<string, unknown>) {
-  const owner = await requireRole(request, 'owner')
-  const data = normalizePropertyFields(payload, true)
-  await assertOwnerContactMethods(owner.id, data.contact_methods)
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-    const inserted = await client.query<{ id: number }>(
-      `INSERT INTO properties (
-        owner_id, title, description, accommodation_type, monthly_rent,
-        security_deposit, district, town, address, latitude, longitude,
-        location, facilities, max_occupants, rental_basis, member_count,
-        availability_status, contact_methods, is_available, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-        ST_SetSRID(ST_MakePoint($12, $10), 4326), $13::jsonb, $14, $15, $16,
-        $17, $18::jsonb, $19, 'approved')
-       RETURNING id`,
-      [
-        owner.id, data.title, data.description, data.accommodation_type, data.monthly_rent,
-        data.security_deposit, data.district, data.town, data.address,
-        data.latitude, data.longitude, data.longitude, JSON.stringify(data.facilities),
-        data.max_occupants, data.rental_basis, data.member_count,
-        data.availability_status, JSON.stringify(data.contact_methods), data.is_available,
-      ],
-    )
-    const propertyId = inserted.rows[0].id
-    const now = new Date()
-    const endsAt = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000)
-    await client.query(
-      `INSERT INTO subscriptions
-       (owner_id, property_id, plan_type, status, amount_lkr, payment_provider, starts_at, ends_at)
-       VALUES ($1, $2, 'free_trial', 'active', 0, 'nawathena_free_trial', $3, $4)`,
-      [owner.id, propertyId, now, endsAt],
-    )
-    await client.query('COMMIT')
-    return await getProperty(propertyId)
-  } catch (error) {
-    await client.query('ROLLBACK')
-    throw error
-  } finally {
-    client.release()
+function radiusValue(value: string | null): number | null {
+  if (value === null || value === '') return null
+  const radius = Number(value)
+  if (![1, 3, 5, 10].includes(radius)) {
+    throw new ApiError(400, 'Radius must be one of 1, 3, 5, 10 km.')
   }
+  return radius
+}
+
+export async function createProperty(
+  supabase: SupabaseClient,
+  request: NextRequest,
+  payload: Record<string, unknown>,
+) {
+  const owner = await requireRole(supabase, request, 'owner')
+  const data = normalizePropertyFields(payload, true)
+  await assertOwnerContactMethods(supabase, owner.id, data.contact_methods)
+
+  const { data: inserted, error } = await supabase
+    .from('properties')
+    .insert({
+      owner_id: owner.id,
+      title: data.title,
+      description: data.description,
+      accommodation_type: data.accommodation_type,
+      monthly_rent: data.monthly_rent,
+      security_deposit: data.security_deposit,
+      district: data.district,
+      town: data.town,
+      address: data.address,
+      latitude: data.latitude,
+      longitude: data.longitude,
+      facilities: data.facilities,
+      max_occupants: data.max_occupants,
+      rental_basis: data.rental_basis,
+      member_count: data.member_count,
+      availability_status: data.availability_status,
+      contact_methods: data.contact_methods,
+      is_available: data.is_available,
+      status: 'approved',
+    })
+    .select(PROPERTY_SELECT)
+    .single()
+
+  if (error) throw new ApiError(500, 'Unable to create the property listing.')
+
+  const now = new Date()
+  const endsAt = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000)
+  const { error: subscriptionError } = await supabase.from('subscriptions').insert({
+    owner_id: owner.id,
+    property_id: inserted.id,
+    plan_type: 'free_trial',
+    status: 'active',
+    amount_lkr: 0,
+    payment_provider: 'nawathena_free_trial',
+    starts_at: now.toISOString(),
+    ends_at: endsAt.toISOString(),
+  })
+
+  if (subscriptionError) {
+    await supabase.from('properties').delete().eq('id', inserted.id)
+    throw new ApiError(500, 'Unable to create the free trial subscription.')
+  }
+
+  return mapProperty(inserted as unknown as PropertyRow)
 }
 
 export async function updateProperty(
+  supabase: SupabaseClient,
   request: NextRequest,
-  propertyId: number,
+  propertyId: string,
   payload: Record<string, unknown>,
 ) {
-  const owner = await requireRole(request, 'owner')
-  const current = await getProperty(propertyId)
+  const owner = await requireRole(supabase, request, 'owner')
+  const current = await getProperty(supabase, propertyId)
   if (current.owner_id !== owner.id) {
     throw new ApiError(403, 'You do not have permission to modify another owner\'s property.')
   }
+
   const allowed = new Set([
     'title', 'description', 'accommodation_type', 'monthly_rent', 'security_deposit',
     'district', 'town', 'address', 'latitude', 'longitude', 'facilities',
@@ -424,40 +564,41 @@ export async function updateProperty(
   ])
   const data = normalizePropertyFields(payload, false)
   if (data.contact_methods) {
-    await assertOwnerContactMethods(owner.id, data.contact_methods)
+    await assertOwnerContactMethods(supabase, owner.id, data.contact_methods)
   }
+
   const keys = Object.keys(data).filter((key) => allowed.has(key))
   if (!keys.length) return current
-  const columns: Record<string, string> = { ...Object.fromEntries([...allowed].map((key) => [key, key])) }
-  const values: unknown[] = []
-  const updates = keys.map((key) => {
-    values.push(key === 'facilities' || key === 'contact_methods' ? JSON.stringify(data[key]) : data[key])
-    return `${columns[key]} = $${values.length}${key === 'facilities' || key === 'contact_methods' ? '::jsonb' : ''}`
-  })
-  if (keys.includes('latitude') || keys.includes('longitude')) {
-    const latIndex = keys.indexOf('latitude')
-    const lngIndex = keys.indexOf('longitude')
-    const lat = latIndex >= 0 ? `$${latIndex + 1}` : String(current.latitude)
-    const lng = lngIndex >= 0 ? `$${lngIndex + 1}` : String(current.longitude)
-    updates.push(`location = ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)`)
-  }
-  values.push(propertyId)
-  await pool.query(
-    `UPDATE properties SET ${updates.join(', ')}, updated_at = NOW()
-     WHERE id = $${values.length}`,
-    values,
-  )
-  return getProperty(propertyId)
+
+  const update: Record<string, unknown> = {}
+  for (const key of keys) update[key] = data[key]
+
+  const { data: updated, error } = await supabase
+    .from('properties')
+    .update(update)
+    .eq('id', propertyId)
+    .select(PROPERTY_SELECT)
+    .single()
+
+  if (error) throw new ApiError(500, 'Unable to update the property.')
+  return mapProperty(updated as unknown as PropertyRow)
 }
 
-export async function ownerProperties(request: NextRequest) {
-  const owner = await requireRole(request, 'owner')
-  return listProperties(request, owner, 50)
+export async function ownerProperties(
+  supabase: SupabaseClient,
+  request: NextRequest,
+) {
+  const owner = await requireRole(supabase, request, 'owner')
+  return listProperties(supabase, request, owner, 50)
 }
 
-export async function assertPropertyOwner(request: NextRequest, propertyId: number) {
-  const owner = await requireRole(request, 'owner')
-  const property = await getProperty(propertyId)
+export async function assertPropertyOwner(
+  supabase: SupabaseClient,
+  request: NextRequest,
+  propertyId: string,
+) {
+  const owner = await requireRole(supabase, request, 'owner')
+  const property = await getProperty(supabase, propertyId)
   if (property.owner_id !== owner.id) {
     throw new ApiError(403, 'You do not have permission to modify another owner\'s property.')
   }

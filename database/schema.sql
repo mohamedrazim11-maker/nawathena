@@ -1,216 +1,676 @@
--- Nawathena database schema (Supabase PostgreSQL + PostGIS)
--- Run this in the Supabase SQL Editor to create all tables required by src/server.
+create extension if not exists postgis;
 
--- Enable PostGIS for geography/location searches (Supabase includes postgis)
-CREATE EXTENSION IF NOT EXISTS postgis;
+create or replace function public.normalize_phone_key(p_phone text)
+returns text
+language plpgsql
+immutable
+as $$
+declare
+  cleaned text;
+begin
+  if p_phone is null then
+    return null;
+  end if;
+  cleaned := regexp_replace(btrim(p_phone), '[\s\-()+]+', '', 'g');
+  if cleaned = '' then
+    return null;
+  end if;
+  if length(cleaned) = 10 and left(cleaned, 1) = '0' then
+    cleaned := '94' || substr(cleaned, 2);
+  end if;
+  return cleaned;
+end;
+$$;
 
--- Custom types
-CREATE TYPE accommodation_type AS ENUM (
-  'student_boarding', 'working_boarding', 'private_room', 'shared_room',
-  'annex', 'apartment', 'house', 'hostel', 'guest_house', 'short_term'
+create table if not exists public.profiles (
+  id uuid primary key default gen_random_uuid(),
+  auth_user_id uuid not null references auth.users(id) on delete cascade,
+  full_name text not null,
+  email text not null,
+  phone text,
+  secondary_phone text,
+  whatsapp_phone text,
+  role text not null default 'customer' check (role in ('customer', 'owner', 'admin')),
+  is_active boolean not null default true,
+  is_verified boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
-CREATE TYPE landmark_category AS ENUM (
-  'university', 'school', 'hospital', 'workplace', 'railway_station',
-  'bus_terminal', 'transport_hub', 'other'
+create unique index if not exists profiles_email_role_unique
+  on public.profiles (lower(btrim(email)), role);
+
+create unique index if not exists profiles_phone_role_unique
+  on public.profiles (public.normalize_phone_key(phone), role)
+  where phone is not null and btrim(phone) <> '';
+
+create unique index if not exists profiles_auth_user_role_unique
+  on public.profiles (auth_user_id, role);
+
+create table if not exists public.properties (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  title text not null,
+  description text,
+  accommodation_type text not null,
+  monthly_rent numeric(12, 2) not null,
+  security_deposit numeric(12, 2),
+  district text not null,
+  town text not null,
+  address text not null,
+  location geography(Point, 4326) not null,
+  latitude numeric(10, 6) not null default 0,
+  longitude numeric(10, 6) not null default 0,
+  facilities text[] not null default '{}',
+  max_occupants integer,
+  rental_basis text not null default 'per_person',
+  member_count integer,
+  availability_status text not null default 'available',
+  contact_methods text[] not null default '{call}',
+  is_available boolean not null default true,
+  status text not null default 'pending',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint properties_accommodation_type_check check (accommodation_type in (
+    'student_boarding', 'working_boarding', 'private_room', 'shared_room',
+    'annex', 'apartment', 'house', 'hostel', 'guest_house', 'short_term'
+  )),
+  constraint properties_rental_basis_check check (rental_basis in ('per_person', 'per_members')),
+  constraint properties_availability_status_check check (availability_status in ('available', 'pre_booked', 'not_available')),
+  constraint properties_status_check check (status in ('pending', 'approved', 'rejected', 'archived'))
 );
 
--- Users (customers, owners, admins)
-CREATE TABLE users (
-  id BIGSERIAL PRIMARY KEY,
-  full_name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE,
-  phone TEXT,
-  secondary_phone TEXT,
-  whatsapp_phone TEXT,
-  hashed_password TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('customer', 'owner', 'admin')),
-  is_active BOOLEAN NOT NULL DEFAULT true,
-  is_verified BOOLEAN NOT NULL DEFAULT false,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+create table if not exists public.property_images (
+  id uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  image_url text not null,
+  public_id text,
+  is_primary boolean not null default false,
+  display_order integer not null default 0,
+  created_at timestamptz not null default now()
 );
 
--- Properties / listings
-CREATE TABLE properties (
-  id BIGSERIAL PRIMARY KEY,
-  owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  title TEXT NOT NULL,
-  description TEXT,
-  accommodation_type accommodation_type NOT NULL,
-  monthly_rent NUMERIC(12, 2) NOT NULL,
-  security_deposit NUMERIC(12, 2),
-  district TEXT NOT NULL,
-  town TEXT NOT NULL,
-  address TEXT NOT NULL,
-  latitude DOUBLE PRECISION NOT NULL,
-  longitude DOUBLE PRECISION NOT NULL,
-  location GEOGRAPHY(Point, 4326) NOT NULL,
-  facilities JSONB NOT NULL DEFAULT '[]'::jsonb,
-  max_occupants INTEGER,
-  rental_basis TEXT NOT NULL DEFAULT 'per_person'
-    CHECK (rental_basis IN ('per_person', 'per_members')),
-  member_count INTEGER,
-  availability_status TEXT NOT NULL DEFAULT 'available'
-    CHECK (availability_status IN ('available', 'pre_booked', 'not_available')),
-  contact_methods JSONB NOT NULL DEFAULT '["call"]'::jsonb,
-  is_available BOOLEAN NOT NULL DEFAULT true,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'archived')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+create table if not exists public.subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  property_id uuid not null references public.properties(id) on delete cascade,
+  plan_type text not null default 'free_trial',
+  status text not null default 'active',
+  amount_lkr numeric(12, 2) not null default 0,
+  payment_provider text,
+  payment_reference text,
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint subscriptions_plan_type_check check (plan_type in ('free_trial', 'standard', 'featured', 'premium')),
+  constraint subscriptions_status_check check (status in ('active', 'expired', 'cancelled', 'pending_payment'))
 );
 
--- Safe upgrade for databases created before rental and availability-status fields were added.
-ALTER TABLE properties ADD COLUMN IF NOT EXISTS rental_basis TEXT NOT NULL DEFAULT 'per_person';
-ALTER TABLE properties ADD COLUMN IF NOT EXISTS member_count INTEGER;
-ALTER TABLE properties ADD COLUMN IF NOT EXISTS availability_status TEXT NOT NULL DEFAULT 'available';
-ALTER TABLE properties DROP CONSTRAINT IF EXISTS properties_rental_basis_check;
-ALTER TABLE properties ADD CONSTRAINT properties_rental_basis_check
-  CHECK (rental_basis IN ('per_person', 'per_members'));
-ALTER TABLE properties DROP CONSTRAINT IF EXISTS properties_availability_status_check;
-ALTER TABLE properties ADD CONSTRAINT properties_availability_status_check
-  CHECK (availability_status IN ('available', 'pre_booked', 'not_available'));
-UPDATE properties
-SET availability_status = 'not_available'
-WHERE availability_status = 'available' AND is_available IS FALSE;
-ALTER TABLE properties ADD COLUMN IF NOT EXISTS contact_methods JSONB NOT NULL DEFAULT '["call"]'::jsonb;
-ALTER TABLE properties DROP CONSTRAINT IF EXISTS properties_contact_methods_check;
-ALTER TABLE properties ADD CONSTRAINT properties_contact_methods_check
-  CHECK (jsonb_typeof(contact_methods) = 'array'
-    AND contact_methods <@ '["call", "whatsapp"]'::jsonb);
-
--- Property images (Cloudinary-backed)
-CREATE TABLE property_images (
-  id BIGSERIAL PRIMARY KEY,
-  property_id BIGINT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
-  image_url TEXT NOT NULL,
-  public_id TEXT NOT NULL,
-  is_primary BOOLEAN NOT NULL DEFAULT false,
-  display_order INTEGER NOT NULL DEFAULT 0,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+create table if not exists public.inquiries (
+  id uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  sender_id uuid references public.profiles(id) on delete set null,
+  sender_name text not null,
+  sender_email text,
+  sender_phone text not null,
+  message text not null,
+  contact_method text,
+  status text not null default 'new',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint inquiries_contact_method_check check (contact_method in ('call', 'whatsapp')),
+  constraint inquiries_status_check check (status in ('new', 'read', 'replied', 'archived'))
 );
 
--- Subscriptions (property listing plans)
-CREATE TABLE subscriptions (
-  id BIGSERIAL PRIMARY KEY,
-  owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  property_id BIGINT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
-  plan_type TEXT NOT NULL DEFAULT 'free_trial' CHECK (plan_type IN ('free_trial', 'standard')),
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'expired', 'cancelled', 'pending_payment')),
-  amount_lkr NUMERIC(12, 2) NOT NULL DEFAULT 0,
-  payment_provider TEXT NOT NULL DEFAULT 'nawathena_free_trial',
-  payment_reference TEXT,
-  starts_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  ends_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+create table if not exists public.property_reports (
+  id uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  reporter_id uuid references public.profiles(id) on delete set null,
+  reason text not null,
+  details text,
+  status text not null default 'open',
+  admin_notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint property_reports_status_check check (status in ('open', 'reviewed', 'resolved', 'dismissed'))
 );
 
--- Landmarks (for proximity search)
-CREATE TABLE landmarks (
-  id BIGSERIAL PRIMARY KEY,
-  name TEXT NOT NULL,
-  category landmark_category NOT NULL,
-  district TEXT NOT NULL,
-  town TEXT,
-  latitude DOUBLE PRECISION NOT NULL,
-  longitude DOUBLE PRECISION NOT NULL,
-  location GEOGRAPHY(Point, 4326) NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+create table if not exists public.favourites (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  property_id uuid not null references public.properties(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (user_id, property_id)
 );
 
--- Inquiries (renters contacting owners)
-CREATE TABLE inquiries (
-  id BIGSERIAL PRIMARY KEY,
-  property_id BIGINT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
-  sender_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  sender_name TEXT NOT NULL,
-  sender_email TEXT NOT NULL,
-  sender_phone TEXT NOT NULL,
-  message TEXT NOT NULL,
-  contact_method TEXT CHECK (contact_method IN ('call', 'whatsapp')),
-  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'read', 'replied', 'archived')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS contact_method TEXT;
-ALTER TABLE inquiries DROP CONSTRAINT IF EXISTS inquiries_contact_method_check;
-ALTER TABLE inquiries ADD CONSTRAINT inquiries_contact_method_check
-  CHECK (contact_method IS NULL OR contact_method IN ('call', 'whatsapp'));
-
--- Property reports (moderation)
-CREATE TABLE property_reports (
-  id BIGSERIAL PRIMARY KEY,
-  property_id BIGINT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
-  reporter_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  reason TEXT NOT NULL,
-  details TEXT,
-  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewed', 'resolved', 'dismissed')),
-  admin_notes TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+create table if not exists public.landmarks (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  category text not null,
+  district text not null,
+  town text,
+  latitude numeric(10, 6) not null,
+  longitude numeric(10, 6) not null,
+  location geography(Point, 4326) not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint landmarks_category_check check (category in (
+    'university', 'school', 'hospital', 'workplace', 'railway_station',
+    'bus_terminal', 'transport_hub', 'other'
+  ))
 );
 
--- Favourites (saved properties)
-CREATE TABLE favourites (
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  property_id BIGINT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (user_id, property_id)
+create table if not exists public.contact_interactions (
+  id uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  visitor_name text,
+  visitor_email text,
+  visitor_phone text,
+  contact_method text,
+  message text,
+  created_at timestamptz not null default now()
 );
 
--- Contact interactions (call/whatsapp clicks)
-CREATE TABLE contact_interactions (
-  id BIGSERIAL PRIMARY KEY,
-  property_id BIGINT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
-  visitor_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
-  method TEXT NOT NULL CHECK (method IN ('call', 'secondary_call', 'whatsapp')),
-  target_phone TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+create or replace function public.set_property_location()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.location := st_setsrid(st_makepoint(new.longitude, new.latitude), 4326)::geography;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_properties_location on public.properties;
+create trigger trg_properties_location
+before insert or update of latitude, longitude on public.properties
+for each row execute function public.set_property_location();
+
+drop trigger if exists trg_landmarks_location on public.landmarks;
+create trigger trg_landmarks_location
+before insert or update of latitude, longitude on public.landmarks
+for each row execute function public.set_property_location();
+
+create or replace function public.owns_profile(target_profile_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = target_profile_id
+      and auth_user_id = auth.uid()
+      and is_active = true
+  );
+$$;
+
+create or replace function public.check_registration_conflicts(
+  p_email text,
+  p_phone text,
+  p_role text
+)
+returns table (
+  email_exists_in_role boolean,
+  phone_exists_in_role boolean,
+  email_has_other_role boolean
+)
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+  select
+    exists (
+      select 1 from public.profiles
+      where lower(btrim(email)) = lower(btrim(coalesce(p_email, '')))
+        and role = p_role
+    ) as email_exists_in_role,
+    case
+      when public.normalize_phone_key(p_phone) is null then false
+      else exists (
+        select 1 from public.profiles
+        where public.normalize_phone_key(phone) = public.normalize_phone_key(p_phone)
+          and role = p_role
+      )
+    end as phone_exists_in_role,
+    (
+      exists (
+        select 1 from auth.users
+        where lower(btrim(email)) = lower(btrim(coalesce(p_email, '')))
+      )
+      or exists (
+        select 1 from public.profiles
+        where lower(btrim(email)) = lower(btrim(coalesce(p_email, '')))
+          and role <> p_role
+      )
+    ) as email_has_other_role;
+$$;
+
+create or replace function public.check_phone_conflict_in_role(
+  p_phone text,
+  p_role text,
+  p_exclude_profile_id uuid default null
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when public.normalize_phone_key(p_phone) is null then false
+    else exists (
+      select 1 from public.profiles
+      where public.normalize_phone_key(phone) = public.normalize_phone_key(p_phone)
+        and role = p_role
+        and (p_exclude_profile_id is null or id <> p_exclude_profile_id)
+    )
+  end;
+$$;
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  requested_role text := coalesce(new.raw_user_meta_data->>'role', 'customer');
+  assigned_role text := case when requested_role = 'owner' then 'owner' else 'customer' end;
+begin
+  insert into public.profiles (
+    id, auth_user_id, full_name, email, phone, secondary_phone, whatsapp_phone, role,
+    is_active, is_verified
+  )
+  values (
+    new.id,
+    new.id,
+    coalesce(nullif(new.raw_user_meta_data->>'full_name', ''), split_part(new.email, '@', 1)),
+    lower(btrim(new.email)),
+    nullif(btrim(new.raw_user_meta_data->>'phone'), ''),
+    nullif(btrim(new.raw_user_meta_data->>'secondary_phone'), ''),
+    nullif(btrim(new.raw_user_meta_data->>'whatsapp_phone'), ''),
+    assigned_role,
+    true,
+    false
+  )
+  on conflict (auth_user_id, role) do update set
+    full_name = excluded.full_name,
+    email = excluded.email,
+    phone = coalesce(excluded.phone, public.profiles.phone),
+    secondary_phone = coalesce(excluded.secondary_phone, public.profiles.secondary_phone),
+    whatsapp_phone = coalesce(excluded.whatsapp_phone, public.profiles.whatsapp_phone),
+    updated_at = now();
+
+  return new;
+end;
+$$;
+
+create or replace function public.handle_auth_user_email_updated()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+begin
+  update public.profiles
+  set email = lower(btrim(new.email)),
+      updated_at = now()
+  where auth_user_id = new.id;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+after insert on auth.users
+for each row execute function public.handle_new_user();
+
+drop trigger if exists on_auth_user_updated on auth.users;
+create trigger on_auth_user_updated
+after update of email on auth.users
+for each row execute function public.handle_auth_user_email_updated();
+
+create or replace function public.protect_profile_fields()
+returns trigger
+language plpgsql
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
+  if new.email is distinct from old.email
+    or new.auth_user_id is distinct from old.auth_user_id
+    or new.role is distinct from old.role
+    or new.is_active is distinct from old.is_active
+    or new.is_verified is distinct from old.is_verified then
+    if not exists (
+      select 1 from public.profiles
+      where auth_user_id = auth.uid() and role = 'admin' and is_active = true
+    ) then
+      raise exception 'You cannot change your email, role, status, or verification.' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_profile_fields on public.profiles;
+create trigger trg_protect_profile_fields
+before update on public.profiles
+for each row execute function public.protect_profile_fields();
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+  select exists (
+    select 1 from public.profiles
+    where auth_user_id = auth.uid() and role = 'admin' and is_active = true
+  );
+$$;
+
+create or replace function public.protect_property_status()
+returns trigger
+language plpgsql
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
+  if new.status is distinct from old.status
+    or new.owner_id is distinct from old.owner_id then
+    if not exists (
+      select 1 from public.profiles
+      where auth_user_id = auth.uid() and role = 'admin' and is_active = true
+    ) then
+      raise exception 'Only administrators can change a property status or owner.' using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_property_status on public.properties;
+create trigger trg_protect_property_status
+before update on public.properties
+for each row execute function public.protect_property_status();
+
+create or replace function public.protect_inquiry_status()
+returns trigger
+language plpgsql
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
+  if new.property_id is distinct from old.property_id
+    or new.sender_id is distinct from old.sender_id
+    or new.sender_name is distinct from old.sender_name
+    or new.sender_email is distinct from old.sender_email
+    or new.sender_phone is distinct from old.sender_phone
+    or new.message is distinct from old.message
+    or new.contact_method is distinct from old.contact_method then
+    if not exists (
+      select 1 from public.profiles
+      where auth_user_id = auth.uid() and role = 'admin' and is_active = true
+    ) then
+      raise exception 'Only administrators can change inquiry details.' using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_inquiry_status on public.inquiries;
+create trigger trg_protect_inquiry_status
+before update on public.inquiries
+for each row execute function public.protect_inquiry_status();
+
+alter table public.profiles enable row level security;
+alter table public.properties enable row level security;
+alter table public.property_images enable row level security;
+alter table public.subscriptions enable row level security;
+alter table public.inquiries enable row level security;
+alter table public.property_reports enable row level security;
+alter table public.favourites enable row level security;
+alter table public.landmarks enable row level security;
+alter table public.contact_interactions enable row level security;
+
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles
+for select
+using (
+  auth_user_id = auth.uid()
+  or exists (
+    select 1 from public.properties p
+    where p.owner_id = profiles.id and p.status in ('approved', 'pending')
+  )
+  or public.is_admin()
 );
 
--- Indexes for common queries
-CREATE INDEX idx_properties_owner ON properties(owner_id);
-CREATE INDEX idx_properties_status ON properties(status);
-CREATE INDEX idx_properties_location ON properties USING GIST (location);
-CREATE INDEX idx_properties_accommodation_type ON properties(accommodation_type);
-CREATE INDEX idx_properties_district_town ON properties(district, town);
-CREATE INDEX idx_property_images_property ON property_images(property_id);
-CREATE INDEX idx_subscriptions_property ON subscriptions(property_id);
-CREATE INDEX idx_subscriptions_owner ON subscriptions(owner_id);
-CREATE INDEX idx_subscriptions_status_ends ON subscriptions(status, ends_at);
-CREATE INDEX idx_landmarks_location ON landmarks USING GIST (location);
-CREATE INDEX idx_landmarks_category ON landmarks(category);
-CREATE INDEX idx_inquiries_property ON inquiries(property_id);
-CREATE INDEX idx_inquiries_sender ON inquiries(sender_id);
-CREATE INDEX idx_property_reports_property ON property_reports(property_id);
-CREATE INDEX idx_property_reports_reporter ON property_reports(reporter_id);
-CREATE INDEX idx_favourites_user ON favourites(user_id);
-CREATE INDEX idx_contact_interactions_property ON contact_interactions(property_id);
+drop policy if exists profiles_insert on public.profiles;
+create policy profiles_insert on public.profiles
+for insert
+with check (
+  auth_user_id = auth.uid()
+  and role in ('customer', 'owner')
+);
 
--- Updated-at triggers (keeps updated_at current on row changes)
-CREATE OR REPLACE FUNCTION set_updated_at()
-RETURNS TRIGGER AS $$
-BEGIN
-  NEW.updated_at = now();
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
+drop policy if exists profiles_update on public.profiles;
+create policy profiles_update on public.profiles
+for update
+using (auth_user_id = auth.uid() or public.is_admin())
+with check (auth_user_id = auth.uid() or public.is_admin());
 
-CREATE TRIGGER trg_users_updated_at BEFORE UPDATE ON users
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-CREATE TRIGGER trg_properties_updated_at BEFORE UPDATE ON properties
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-CREATE TRIGGER trg_property_images_updated_at BEFORE UPDATE ON property_images
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-CREATE TRIGGER trg_subscriptions_updated_at BEFORE UPDATE ON subscriptions
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-CREATE TRIGGER trg_landmarks_updated_at BEFORE UPDATE ON landmarks
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-CREATE TRIGGER trg_inquiries_updated_at BEFORE UPDATE ON inquiries
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-CREATE TRIGGER trg_property_reports_updated_at BEFORE UPDATE ON property_reports
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+drop policy if exists properties_select on public.properties;
+create policy properties_select on public.properties
+for select
+using (
+  status in ('approved', 'pending')
+  or public.owns_profile(owner_id)
+  or public.is_admin()
+);
+
+drop policy if exists properties_insert on public.properties;
+create policy properties_insert on public.properties
+for insert
+with check (
+  exists (
+    select 1 from public.profiles p
+    where p.id = owner_id
+      and p.auth_user_id = auth.uid()
+      and p.role = 'owner'
+      and p.is_active = true
+  )
+);
+
+drop policy if exists properties_update on public.properties;
+create policy properties_update on public.properties
+for update
+using (public.owns_profile(owner_id) or public.is_admin())
+with check (public.owns_profile(owner_id) or public.is_admin());
+
+drop policy if exists properties_delete on public.properties;
+create policy properties_delete on public.properties
+for delete
+using (public.owns_profile(owner_id) or public.is_admin());
+
+drop policy if exists property_images_select on public.property_images;
+create policy property_images_select on public.property_images
+for select
+using (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id
+      and (p.status in ('approved', 'pending') or public.owns_profile(p.owner_id) or public.is_admin())
+  )
+);
+
+drop policy if exists property_images_write on public.property_images;
+create policy property_images_write on public.property_images
+for insert
+with check (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and public.owns_profile(p.owner_id)
+  ) or public.is_admin()
+);
+
+drop policy if exists property_images_update on public.property_images;
+create policy property_images_update on public.property_images
+for update
+using (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and (public.owns_profile(p.owner_id) or public.is_admin())
+  )
+)
+with check (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and (public.owns_profile(p.owner_id) or public.is_admin())
+  )
+);
+
+drop policy if exists property_images_delete on public.property_images;
+create policy property_images_delete on public.property_images
+for delete
+using (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and (public.owns_profile(p.owner_id) or public.is_admin())
+  )
+);
+
+drop policy if exists subscriptions_select on public.subscriptions;
+create policy subscriptions_select on public.subscriptions
+for select
+using (public.owns_profile(owner_id) or public.is_admin());
+
+drop policy if exists subscriptions_insert on public.subscriptions;
+create policy subscriptions_insert on public.subscriptions
+for insert
+with check (
+  public.owns_profile(owner_id)
+  and exists (
+    select 1 from public.properties p
+    where p.id = property_id and public.owns_profile(p.owner_id)
+  )
+);
+
+drop policy if exists subscriptions_update on public.subscriptions;
+create policy subscriptions_update on public.subscriptions
+for update
+using (
+  (public.owns_profile(owner_id) and status = 'cancelled')
+  or public.is_admin()
+)
+with check (
+  (public.owns_profile(owner_id) and status = 'cancelled')
+  or public.is_admin()
+);
+
+drop policy if exists inquiries_select on public.inquiries;
+create policy inquiries_select on public.inquiries
+for select
+using (
+  public.owns_profile(sender_id)
+  or exists (
+    select 1 from public.properties p
+    where p.id = property_id and public.owns_profile(p.owner_id)
+  )
+  or public.is_admin()
+);
+
+drop policy if exists inquiries_insert on public.inquiries;
+create policy inquiries_insert on public.inquiries
+for insert
+with check (public.owns_profile(sender_id));
+
+drop policy if exists inquiries_update on public.inquiries;
+create policy inquiries_update on public.inquiries
+for update
+using (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and public.owns_profile(p.owner_id)
+  ) or public.is_admin()
+)
+with check (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and public.owns_profile(p.owner_id)
+  ) or public.is_admin()
+);
+
+drop policy if exists property_reports_select on public.property_reports;
+create policy property_reports_select on public.property_reports
+for select
+using (
+  public.owns_profile(reporter_id)
+  or exists (
+    select 1 from public.properties p
+    where p.id = property_id and public.owns_profile(p.owner_id)
+  )
+  or public.is_admin()
+);
+
+drop policy if exists property_reports_insert on public.property_reports;
+create policy property_reports_insert on public.property_reports
+for insert
+with check (public.owns_profile(reporter_id));
+
+drop policy if exists property_reports_update on public.property_reports;
+create policy property_reports_update on public.property_reports
+for update
+using (public.is_admin())
+with check (public.is_admin());
+
+drop policy if exists favourites_select on public.favourites;
+create policy favourites_select on public.favourites
+for select using (public.owns_profile(user_id));
+
+drop policy if exists favourites_insert on public.favourites;
+create policy favourites_insert on public.favourites
+for insert with check (public.owns_profile(user_id));
+
+drop policy if exists favourites_delete on public.favourites;
+create policy favourites_delete on public.favourites
+for delete using (public.owns_profile(user_id));
+
+drop policy if exists landmarks_select on public.landmarks;
+create policy landmarks_select on public.landmarks
+for select using (true);
+
+drop policy if exists landmarks_write on public.landmarks;
+create policy landmarks_write on public.landmarks
+for all
+using (public.is_admin())
+with check (public.is_admin());
+
+drop policy if exists contact_interactions_insert on public.contact_interactions;
+create policy contact_interactions_insert on public.contact_interactions
+for insert
+with check (public.owns_profile(owner_id) or public.is_admin());
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+grant execute on function public.normalize_phone_key(text) to anon, authenticated;
+grant execute on function public.owns_profile(uuid) to authenticated;
+grant execute on function public.check_registration_conflicts(text, text, text) to anon, authenticated;
+grant execute on function public.check_phone_conflict_in_role(text, text, uuid) to authenticated;

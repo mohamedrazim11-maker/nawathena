@@ -26,19 +26,19 @@ export const engagementService = {
     return res.data
   },
 
-  async listFavouriteIds(): Promise<number[]> {
-    const res = await apiClient.get<{ property_ids: number[] }>(
+  async listFavouriteIds(): Promise<string[]> {
+    const res = await apiClient.get<{ property_ids: string[] }>(
       '/api/v1/favourites/ids',
     )
     return res.data.property_ids
   },
 
-  async addFavourite(propertyId: number): Promise<Favourite> {
+  async addFavourite(propertyId: string): Promise<Favourite> {
     const res = await apiClient.post<Favourite>(`/api/v1/favourites/${propertyId}`)
     return res.data
   },
 
-  async removeFavourite(propertyId: number): Promise<void> {
+  async removeFavourite(propertyId: string): Promise<void> {
     await apiClient.delete(`/api/v1/favourites/${propertyId}`)
   },
 
@@ -49,7 +49,7 @@ export const engagementService = {
   },
 
   async contactPropertyOwner(
-    propertyId: number,
+    propertyId: string,
     method: ContactMethod,
   ): Promise<Inquiry> {
     const res = await apiClient.post<Inquiry>(
@@ -70,7 +70,7 @@ export const engagementService = {
   },
 
   async updateInquiryStatus(
-    inquiryId: number,
+    inquiryId: string,
     status: InquiryStatus,
   ): Promise<Inquiry> {
     const res = await apiClient.patch<Inquiry>(
@@ -93,7 +93,7 @@ export const engagementService = {
 
   // Reports
   async reportProperty(
-    propertyId: number,
+    propertyId: string,
     payload: { reason: string; details?: string },
   ): Promise<PropertyReport> {
     const res = await apiClient.post<PropertyReport>(
@@ -122,7 +122,7 @@ export const engagementService = {
   },
 
   async renewSubscription(
-    propertyId: number,
+    propertyId: string,
     months = 1,
   ): Promise<SubscriptionCheckoutIntent> {
     const res = await apiClient.post<SubscriptionCheckoutIntent>(
@@ -132,7 +132,7 @@ export const engagementService = {
     return res.data
   },
 
-  async cancelSubscription(subscriptionId: number): Promise<Subscription> {
+  async cancelSubscription(subscriptionId: string): Promise<Subscription> {
     const res = await apiClient.post<Subscription>(
       `/api/v1/subscriptions/${subscriptionId}/cancel`,
     )
@@ -146,7 +146,7 @@ export const engagementService = {
   },
 
   async adminUpdateUser(
-    userId: number,
+    userId: string,
     payload: AdminUserUpdatePayload,
   ): Promise<User> {
     const res = await apiClient.patch<User>(`/api/v1/admin/users/${userId}`, payload)
@@ -162,7 +162,7 @@ export const engagementService = {
   },
 
   async adminModerateProperty(
-    propertyId: number,
+    propertyId: string,
     payload: PropertyModerationPayload,
   ): Promise<Property> {
     const res = await apiClient.patch<Property>(
@@ -173,7 +173,7 @@ export const engagementService = {
   },
 
   async adminSetPropertyAvailability(
-    propertyId: number,
+    propertyId: string,
     isAvailable: boolean,
   ): Promise<Property> {
     const res = await apiClient.patch<Property>(
@@ -192,7 +192,7 @@ export const engagementService = {
   },
 
   async adminUpdateReport(
-    reportId: number,
+    reportId: string,
     payload: {
       status: ReportStatus
       admin_notes?: string
@@ -200,7 +200,7 @@ export const engagementService = {
     },
   ): Promise<PropertyReport> {
     const res = await apiClient.patch<PropertyReport>(
-      `/api/v1/admin/reports/${reportId}`,
+      `/api/v1/admin/reports/${reportId}/status`,
       payload,
     )
     return res.data
@@ -217,7 +217,7 @@ export const engagementService = {
   },
 
   async adminUpdateSubscriptionStatus(
-    subscriptionId: number,
+    subscriptionId: string,
     status: SubscriptionStatus,
     paymentReference?: string,
   ): Promise<Subscription> {

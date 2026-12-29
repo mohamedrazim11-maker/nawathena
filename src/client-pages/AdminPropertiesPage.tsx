@@ -12,7 +12,7 @@ export function AdminPropertiesPage() {
   const [properties, setProperties] = useState<Property[]>([])
   const [statusFilter, setStatusFilter] = useState<PropertyStatus | ''>('')
   const [isLoading, setIsLoading] = useState(true)
-  const [busyId, setBusyId] = useState<number | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function AdminPropertiesPage() {
   }, [statusFilter, t])
 
   const handleModerate = async (
-    propertyId: number,
+    propertyId: string,
     nextStatus: 'approved' | 'rejected' | 'archived',
   ) => {
     setBusyId(propertyId)

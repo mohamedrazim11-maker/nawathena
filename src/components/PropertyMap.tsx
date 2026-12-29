@@ -10,7 +10,7 @@ interface PropertyMapProps {
   properties: Property[]
   landmark?: Landmark | null
   radiusKm?: number | null
-  selectedPropertyId?: number | null
+  selectedPropertyId?: string | null
   distanceComparison?: DistanceComparison | null
   onSelectProperty?: (property: Property) => void
   height?: number

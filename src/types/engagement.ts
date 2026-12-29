@@ -18,15 +18,15 @@ export type SubscriptionDisplayStatus =
   | 'cancelled'
 
 export interface Favourite {
-  id: number
-  user_id: number
-  property_id: number
+  id: string
+  user_id: string
+  property_id: string
   created_at: string
   property: Property
 }
 
 export interface InquiryPropertySummary {
-  id: number
+  id: string
   title: string
   town: string
   district: string
@@ -34,9 +34,9 @@ export interface InquiryPropertySummary {
 }
 
 export interface Inquiry {
-  id: number
-  property_id: number
-  sender_id: number | null
+  id: string
+  property_id: string
+  sender_id: string | null
   sender_name: string
   sender_email: string | null
   sender_phone: string
@@ -49,7 +49,7 @@ export interface Inquiry {
 }
 
 export interface InquiryCreatePayload {
-  property_id: number
+  property_id: string
   sender_name?: string
   sender_email?: string
   sender_phone?: string
@@ -57,9 +57,9 @@ export interface InquiryCreatePayload {
 }
 
 export interface PropertyReport {
-  id: number
-  property_id: number
-  reporter_id: number | null
+  id: string
+  property_id: string
+  reporter_id: string | null
   reason: string
   details: string | null
   status: ReportStatus
@@ -71,9 +71,9 @@ export interface PropertyReport {
 }
 
 export interface Subscription {
-  id: number
-  owner_id: number
-  property_id: number
+  id: string
+  owner_id: string
+  property_id: string
   plan_type: SubscriptionPlan
   status: SubscriptionStatus
   display_status: SubscriptionDisplayStatus

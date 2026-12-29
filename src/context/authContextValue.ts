@@ -1,19 +1,23 @@
 import { createContext, useContext } from 'react'
 import type {
   AdminLoginPayload,
+  AuthSessionResponse,
   LoginPayload,
+  PublicRegistrationRole,
   RegisterPayload,
   User,
 } from '../types/auth'
 
 export interface AuthContextValue {
   user: User | null
-  token: string | null
+  availableRoles: PublicRegistrationRole[]
+  pendingRoleSelection: PublicRegistrationRole[]
   isAuthenticated: boolean
   isLoading: boolean
-  login: (payload: LoginPayload) => Promise<User>
+  login: (payload: LoginPayload) => Promise<AuthSessionResponse>
+  selectRole: (role: PublicRegistrationRole) => Promise<User>
   loginAdmin: (payload: AdminLoginPayload) => Promise<User>
-  register: (payload: RegisterPayload) => Promise<User>
+  register: (payload: RegisterPayload) => Promise<AuthSessionResponse>
   logout: () => Promise<void>
   refreshUser: () => Promise<User | null>
 }

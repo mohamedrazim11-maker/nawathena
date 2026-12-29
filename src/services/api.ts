@@ -1,23 +1,14 @@
 import axios, { AxiosError } from 'axios'
 
-export const TOKEN_STORAGE_KEY = 'nawathena_access_token'
-
 export const API_BASE_URL = ''
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
   timeout: 15000,
-})
-
-apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
-  return config
 })
 
 interface ValidationIssue {

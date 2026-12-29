@@ -28,7 +28,7 @@ export interface QueuedImageItem {
 }
 
 interface PropertyImageManagerProps {
-  propertyId?: number
+  propertyId?: string
   existingImages: PropertyImage[]
   queuedImages: QueuedImageItem[]
   onExistingImagesChange: (images: PropertyImage[]) => void
@@ -54,7 +54,7 @@ export function PropertyImageManager({
   const [validationErrors, setValidationErrors] = useState<string[]>([])
   const [actionError, setActionError] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
-  const [busyImageId, setBusyImageId] = useState<number | null>(null)
+  const [busyImageId, setBusyImageId] = useState<string | null>(null)
 
   useEffect(() => {
     return () => {
@@ -126,7 +126,7 @@ export function PropertyImageManager({
     }
   }
 
-  const handleSetPrimary = async (imageId: number) => {
+  const handleSetPrimary = async (imageId: string) => {
     if (!propertyId) return
     setBusyImageId(imageId)
     setActionError(null)
@@ -167,7 +167,7 @@ export function PropertyImageManager({
     }
   }
 
-  const handleDeleteExisting = async (imageId: number) => {
+  const handleDeleteExisting = async (imageId: string) => {
     if (!propertyId) return
     const confirmed = window.confirm('Remove this photo from the listing?')
     if (!confirmed) return

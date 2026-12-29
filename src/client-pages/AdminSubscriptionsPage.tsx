@@ -12,7 +12,7 @@ export function AdminSubscriptionsPage() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | ''>('')
   const [isLoading, setIsLoading] = useState(true)
-  const [busyId, setBusyId] = useState<number | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function AdminSubscriptionsPage() {
   }, [statusFilter, t])
 
   const handleStatusChange = async (
-    subId: number,
+    subId: string,
     nextStatus: SubscriptionStatus,
   ) => {
     setBusyId(subId)

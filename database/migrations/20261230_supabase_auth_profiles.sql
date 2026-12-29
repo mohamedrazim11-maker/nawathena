@@ -1,0 +1,411 @@
+begin;
+
+alter table public.profiles
+  add column if not exists full_name text,
+  add column if not exists email text,
+  add column if not exists phone text,
+  add column if not exists secondary_phone text,
+  add column if not exists whatsapp_phone text,
+  add column if not exists role text not null default 'customer',
+  add column if not exists is_active boolean not null default true,
+  add column if not exists is_verified boolean not null default false,
+  add column if not exists created_at timestamptz not null default now(),
+  add column if not exists updated_at timestamptz not null default now();
+
+update public.profiles
+set full_name = coalesce(nullif(full_name, ''), split_part(email, '@', 1))
+where full_name is null or full_name = '';
+
+update public.profiles
+set role = case when role not in ('customer', 'owner', 'admin') then 'customer' else role end;
+
+create or replace function public.set_property_location()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.location := st_setsrid(st_makepoint(new.longitude, new.latitude), 4326)::geography;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_properties_location on public.properties;
+create trigger trg_properties_location
+before insert or update of latitude, longitude on public.properties
+for each row execute function public.set_property_location();
+
+drop trigger if exists trg_landmarks_location on public.landmarks;
+create trigger trg_landmarks_location
+before insert or update of latitude, longitude on public.landmarks
+for each row execute function public.set_property_location();
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  requested_role text := coalesce(new.raw_user_meta_data->>'role', 'customer');
+begin
+  insert into public.profiles (
+    id, full_name, email, phone, secondary_phone, whatsapp_phone, role,
+    is_active, is_verified
+  )
+  values (
+    new.id,
+    coalesce(nullif(new.raw_user_meta_data->>'full_name', ''), split_part(new.email, '@', 1)),
+    new.email,
+    nullif(new.raw_user_meta_data->>'phone', ''),
+    nullif(new.raw_user_meta_data->>'secondary_phone', ''),
+    nullif(new.raw_user_meta_data->>'whatsapp_phone', ''),
+    case when requested_role = 'owner' then 'owner' else 'customer' end,
+    true,
+    false
+  )
+  on conflict (id) do update set
+    full_name = excluded.full_name,
+    email = excluded.email,
+    phone = coalesce(excluded.phone, public.profiles.phone),
+    secondary_phone = coalesce(excluded.secondary_phone, public.profiles.secondary_phone),
+    whatsapp_phone = coalesce(excluded.whatsapp_phone, public.profiles.whatsapp_phone),
+    updated_at = now();
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+after insert on auth.users
+for each row execute function public.handle_new_user();
+
+drop trigger if exists on_auth_user_updated on auth.users;
+create trigger on_auth_user_updated
+after update of email on auth.users
+for each row execute function public.handle_new_user();
+
+create or replace function public.protect_profile_fields()
+returns trigger
+language plpgsql
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
+  if new.email is distinct from old.email
+    or new.role is distinct from old.role
+    or new.is_active is distinct from old.is_active
+    or new.is_verified is distinct from old.is_verified then
+    if not exists (
+      select 1 from public.profiles
+      where id = auth.uid() and role = 'admin' and is_active = true
+    ) then
+      raise exception 'You cannot change your email, role, status, or verification.' using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_profile_fields on public.profiles;
+create trigger trg_protect_profile_fields
+before update on public.profiles
+for each row execute function public.protect_profile_fields();
+
+create or replace function public.protect_property_status()
+returns trigger
+language plpgsql
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
+  if new.status is distinct from old.status
+    or new.owner_id is distinct from old.owner_id then
+    if not exists (
+      select 1 from public.profiles
+      where id = auth.uid() and role = 'admin' and is_active = true
+    ) then
+      raise exception 'Only administrators can change a property status or owner.' using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_property_status on public.properties;
+create trigger trg_protect_property_status
+before update on public.properties
+for each row execute function public.protect_property_status();
+
+create or replace function public.protect_inquiry_status()
+returns trigger
+language plpgsql
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
+  if new.property_id is distinct from old.property_id
+    or new.sender_id is distinct from old.sender_id
+    or new.sender_name is distinct from old.sender_name
+    or new.sender_email is distinct from old.sender_email
+    or new.sender_phone is distinct from old.sender_phone
+    or new.message is distinct from old.message
+    or new.contact_method is distinct from old.contact_method then
+    if not exists (
+      select 1 from public.profiles
+      where id = auth.uid() and role = 'admin' and is_active = true
+    ) then
+      raise exception 'Only administrators can change inquiry details.' using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_inquiry_status on public.inquiries;
+create trigger trg_protect_inquiry_status
+before update on public.inquiries
+for each row execute function public.protect_inquiry_status();
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'admin' and is_active = true
+  );
+$$;
+
+alter table public.profiles enable row level security;
+alter table public.properties enable row level security;
+alter table public.property_images enable row level security;
+alter table public.subscriptions enable row level security;
+alter table public.inquiries enable row level security;
+alter table public.property_reports enable row level security;
+alter table public.favourites enable row level security;
+alter table public.landmarks enable row level security;
+alter table public.contact_interactions enable row level security;
+
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles
+for select
+using (
+  id = auth.uid()
+  or exists (
+    select 1 from public.properties p
+    where p.owner_id = profiles.id and p.status in ('approved', 'pending')
+  )
+  or public.is_admin()
+);
+
+drop policy if exists profiles_insert on public.profiles;
+create policy profiles_insert on public.profiles
+for insert
+with check (id = auth.uid());
+
+drop policy if exists profiles_update on public.profiles;
+create policy profiles_update on public.profiles
+for update
+using (id = auth.uid() or public.is_admin())
+with check (id = auth.uid() or public.is_admin());
+
+drop policy if exists properties_select on public.properties;
+create policy properties_select on public.properties
+for select
+using (
+  status in ('approved', 'pending')
+  or owner_id = auth.uid()
+  or public.is_admin()
+);
+
+drop policy if exists properties_insert on public.properties;
+create policy properties_insert on public.properties
+for insert
+with check (owner_id = auth.uid());
+
+drop policy if exists properties_update on public.properties;
+create policy properties_update on public.properties
+for update
+using (owner_id = auth.uid() or public.is_admin())
+with check (owner_id = auth.uid() or public.is_admin());
+
+drop policy if exists properties_delete on public.properties;
+create policy properties_delete on public.properties
+for delete
+using (owner_id = auth.uid() or public.is_admin());
+
+drop policy if exists property_images_select on public.property_images;
+create policy property_images_select on public.property_images
+for select
+using (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id
+      and (p.status in ('approved', 'pending') or p.owner_id = auth.uid() or public.is_admin())
+  )
+);
+
+drop policy if exists property_images_write on public.property_images;
+create policy property_images_write on public.property_images
+for insert
+with check (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and p.owner_id = auth.uid()
+  ) or public.is_admin()
+);
+
+drop policy if exists property_images_update on public.property_images;
+create policy property_images_update on public.property_images
+for update
+using (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and (p.owner_id = auth.uid() or public.is_admin())
+  )
+)
+with check (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and (p.owner_id = auth.uid() or public.is_admin())
+  )
+);
+
+drop policy if exists property_images_delete on public.property_images;
+create policy property_images_delete on public.property_images
+for delete
+using (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and (p.owner_id = auth.uid() or public.is_admin())
+  )
+);
+
+drop policy if exists subscriptions_select on public.subscriptions;
+create policy subscriptions_select on public.subscriptions
+for select
+using (owner_id = auth.uid() or public.is_admin());
+
+drop policy if exists subscriptions_insert on public.subscriptions;
+create policy subscriptions_insert on public.subscriptions
+for insert
+with check (
+  owner_id = auth.uid()
+  and exists (
+    select 1 from public.properties p
+    where p.id = property_id and p.owner_id = auth.uid()
+  )
+);
+
+drop policy if exists subscriptions_update on public.subscriptions;
+create policy subscriptions_update on public.subscriptions
+for update
+using (
+  (owner_id = auth.uid() and status = 'cancelled')
+  or public.is_admin()
+)
+with check (
+  (owner_id = auth.uid() and status = 'cancelled')
+  or public.is_admin()
+);
+
+drop policy if exists inquiries_select on public.inquiries;
+create policy inquiries_select on public.inquiries
+for select
+using (
+  sender_id = auth.uid()
+  or exists (
+    select 1 from public.properties p
+    where p.id = property_id and p.owner_id = auth.uid()
+  )
+  or public.is_admin()
+);
+
+drop policy if exists inquiries_insert on public.inquiries;
+create policy inquiries_insert on public.inquiries
+for insert
+with check (sender_id = auth.uid());
+
+drop policy if exists inquiries_update on public.inquiries;
+create policy inquiries_update on public.inquiries
+for update
+using (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and p.owner_id = auth.uid()
+  ) or public.is_admin()
+)
+with check (
+  exists (
+    select 1 from public.properties p
+    where p.id = property_id and p.owner_id = auth.uid()
+  ) or public.is_admin()
+);
+
+drop policy if exists property_reports_select on public.property_reports;
+create policy property_reports_select on public.property_reports
+for select
+using (
+  reporter_id = auth.uid()
+  or exists (
+    select 1 from public.properties p
+    where p.id = property_id and p.owner_id = auth.uid()
+  )
+  or public.is_admin()
+);
+
+drop policy if exists property_reports_insert on public.property_reports;
+create policy property_reports_insert on public.property_reports
+for insert
+with check (reporter_id = auth.uid());
+
+drop policy if exists property_reports_update on public.property_reports;
+create policy property_reports_update on public.property_reports
+for update
+using (public.is_admin())
+with check (public.is_admin());
+
+drop policy if exists favourites_select on public.favourites;
+create policy favourites_select on public.favourites
+for select using (user_id = auth.uid());
+
+drop policy if exists favourites_insert on public.favourites;
+create policy favourites_insert on public.favourites
+for insert with check (user_id = auth.uid());
+
+drop policy if exists favourites_delete on public.favourites;
+create policy favourites_delete on public.favourites
+for delete using (user_id = auth.uid());
+
+drop policy if exists landmarks_select on public.landmarks;
+create policy landmarks_select on public.landmarks
+for select using (true);
+
+drop policy if exists landmarks_write on public.landmarks;
+create policy landmarks_write on public.landmarks
+for all
+using (public.is_admin())
+with check (public.is_admin());
+
+drop policy if exists contact_interactions_insert on public.contact_interactions;
+create policy contact_interactions_insert on public.contact_interactions
+for insert
+with check (owner_id = auth.uid() or public.is_admin());
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+
+commit;

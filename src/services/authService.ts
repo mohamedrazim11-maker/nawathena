@@ -2,37 +2,65 @@ import { apiClient } from './api'
 import type {
   AdminCreateUserPayload,
   AdminLoginPayload,
-  AuthTokenResponse,
+  AuthSessionResponse,
   LoginPayload,
+  PublicRegistrationRole,
   RegisterPayload,
   RolePortalResponse,
   User,
   UserRole,
 } from '../types/auth'
 
+interface ApiAuthPayload {
+  user: User | null
+  needs_email_confirmation?: boolean
+  requires_role_selection?: boolean
+  available_roles?: UserRole[]
+  message?: string
+}
+
+function mapAuthResponse(data: ApiAuthPayload): AuthSessionResponse {
+  return {
+    user: data.user ?? null,
+    session: null,
+    needsEmailConfirmation: Boolean(data.needs_email_confirmation),
+    requiresRoleSelection: Boolean(data.requires_role_selection),
+    availableRoles: data.available_roles ?? (data.user ? [data.user.role] : []),
+    message: data.message,
+  }
+}
+
 export const authService = {
-  async register(payload: RegisterPayload): Promise<AuthTokenResponse> {
-    const response = await apiClient.post<AuthTokenResponse>(
+  async register(payload: RegisterPayload): Promise<AuthSessionResponse> {
+    const response = await apiClient.post<ApiAuthPayload>(
       '/api/v1/auth/register',
       payload,
     )
-    return response.data
+    return mapAuthResponse(response.data)
   },
 
-  async login(payload: LoginPayload): Promise<AuthTokenResponse> {
-    const response = await apiClient.post<AuthTokenResponse>(
+  async login(payload: LoginPayload): Promise<AuthSessionResponse> {
+    const response = await apiClient.post<ApiAuthPayload>(
       '/api/v1/auth/login',
       payload,
     )
-    return response.data
+    return mapAuthResponse(response.data)
   },
 
-  async adminLogin(payload: AdminLoginPayload): Promise<AuthTokenResponse> {
-    const response = await apiClient.post<AuthTokenResponse>(
+  async selectRole(role: PublicRegistrationRole): Promise<AuthSessionResponse> {
+    const response = await apiClient.post<ApiAuthPayload>(
+      '/api/v1/auth/select-role',
+      { role },
+    )
+    return mapAuthResponse(response.data)
+  },
+
+  async adminLogin(payload: AdminLoginPayload): Promise<AuthSessionResponse> {
+    const response = await apiClient.post<ApiAuthPayload>(
       '/api/v1/auth/admin/login',
       payload,
     )
-    return response.data
+    return mapAuthResponse(response.data)
   },
 
   async getCurrentUser(): Promise<User> {

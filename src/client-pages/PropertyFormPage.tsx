@@ -542,7 +542,7 @@ export function PropertyFormPage() {
             </div>
 
             <PropertyImageManager
-              propertyId={isEditMode && id ? Number(id) : undefined}
+              propertyId={isEditMode && id ? id : undefined}
               existingImages={existingImages}
               queuedImages={queuedImages}
               onExistingImagesChange={setExistingImages}
