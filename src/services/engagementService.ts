@@ -3,7 +3,6 @@ import type { User } from '../types/auth'
 import type {
   AdminDashboardStats,
   AdminUserUpdatePayload,
-  ContactInteraction,
   ContactMethod,
   Favourite,
   Inquiry,
@@ -52,8 +51,8 @@ export const engagementService = {
   async contactPropertyOwner(
     propertyId: number,
     method: ContactMethod,
-  ): Promise<ContactInteraction> {
-    const res = await apiClient.post<ContactInteraction>(
+  ): Promise<Inquiry> {
+    const res = await apiClient.post<Inquiry>(
       `/api/v1/properties/${propertyId}/contact`,
       { method },
     )

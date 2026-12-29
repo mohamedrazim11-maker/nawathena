@@ -12,6 +12,7 @@ Nawathena is a Sri Lankan accommodation discovery and property-listing platform.
 
 1. Copy `.env.example` to `.env`. Set `SUPABASE_DB_URL` to the PostgreSQL connection URI from **Supabase Dashboard → Project Settings → Database → Connection string**. Choose a connection method supported by your hosting environment, keep SSL enabled (`sslmode=require`), and URL-encode special characters in the password. Also set a strong `SECRET_KEY` and Cloudinary credentials.
 2. In the Supabase SQL Editor, run [`database/schema.sql`](./database/schema.sql) to create the application tables, indexes, triggers, and PostGIS location fields.
+   For an existing installation, apply [`database/migrations/20261229_owner_contact_requests.sql`](./database/migrations/20261229_owner_contact_requests.sql) instead of rerunning the full schema.
 3. If developing against a local database instead, leave `SUPABASE_DB_URL` and `DATABASE_URL` blank and start PostgreSQL/PostGIS with `docker compose up -d postgres`.
 4. Install and start the Next.js application:
 
@@ -37,5 +38,7 @@ See `.env.example` for Supabase PostgreSQL, local database fallback, authenticat
 - `src/server/` — Next.js API implementation, PostgreSQL connection, authentication, and property operations.
 - `public/` — existing static assets.
 - `database/schema.sql` — SQL setup for Supabase PostgreSQL and PostGIS.
+
+Owners can enable phone-call requests, WhatsApp contact requests, or both for each listing. Visitors submit those requests through Nawathena's inquiry system; owner phone numbers are not included in public property responses or direct contact links. Owners review requests from the inquiries dashboard.
 
 All existing client routes and screens continue to be served by the client router inside the Next.js app shell. API calls use the same origin and no separate FastAPI process or CORS configuration is required.

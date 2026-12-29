@@ -18,6 +18,7 @@ import {
 import type {
   AccommodationType,
   PropertyAvailabilityStatus,
+  PropertyContactMethod,
   PropertyCreatePayload,
   PropertyImage,
   RentalBasis,
@@ -50,7 +51,8 @@ export function PropertyFormPage() {
   const [memberCount, setMemberCount] = useState('')
   const [availabilityStatus, setAvailabilityStatus] =
     useState<PropertyAvailabilityStatus>('available')
-  const [isAvailable, setIsAvailable] = useState(true)
+  const [contactMethods, setContactMethods] =
+    useState<PropertyContactMethod[]>(['call'])
   const [facilities, setFacilities] = useState<string[]>(['Wi-Fi'])
   const [customFacility, setCustomFacility] = useState('')
   const [description, setDescription] = useState('')
@@ -92,7 +94,7 @@ export function PropertyFormPage() {
             : '',
         )
         setAvailabilityStatus(prop.availability_status || (prop.is_available ? 'available' : 'not_available'))
-        setIsAvailable(prop.is_available)
+        setContactMethods(prop.contact_methods || ['call'])
         setFacilities(prop.facilities)
         setDescription(prop.description || '')
         setExistingImages(prop.images)
@@ -141,6 +143,14 @@ export function PropertyFormPage() {
     setCustomFacility('')
   }
 
+  const toggleContactMethod = (method: PropertyContactMethod) => {
+    setContactMethods((current) =>
+      current.includes(method)
+        ? current.filter((item) => item !== method)
+        : [...current, method],
+    )
+  }
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setSubmitError(null)
@@ -148,6 +158,10 @@ export function PropertyFormPage() {
     const parsedRent = Number(monthlyRent)
     if (!Number.isFinite(parsedRent) || parsedRent <= 0) {
       setSubmitError(t('Monthly rent must be a positive amount in LKR.'))
+      return
+    }
+    if (contactMethods.length === 0) {
+      setSubmitError(t('Select at least one contact option for this listing.'))
       return
     }
 
@@ -183,6 +197,7 @@ export function PropertyFormPage() {
         ? Number(memberCount)
         : null,
       availability_status: availabilityStatus,
+      contact_methods: contactMethods,
       is_available: availabilityStatus === 'available',
     }
 
@@ -543,13 +558,51 @@ export function PropertyFormPage() {
                 onChange={(e) => {
                   const nextStatus = e.target.value as PropertyAvailabilityStatus
                   setAvailabilityStatus(nextStatus)
-                  setIsAvailable(nextStatus === 'available')
                 }}
               >
                 <option value="available">{t("Available")}</option>
                 <option value="pre_booked">{t("Pre-booked")}</option>
                 <option value="not_available">{t("Not available")}</option>
               </select>
+            </div>
+
+            <div className="field-group">
+              <span className="font-semibold">{t("Contact options for this property")}</span>
+              <p className="field-hint">
+                {t("Visitors send a request through Nawathena. Your phone numbers are never shown on the listing.")}
+              </p>
+              <div className="flex flex-wrap gap-4">
+                {user?.phone && (
+                  <label className="checkbox-inline">
+                    <input
+                      type="checkbox"
+                      checked={contactMethods.includes('call')}
+                      onChange={() => toggleContactMethod('call')}
+                    />
+                    <span>{t("Allow mobile call requests")}</span>
+                  </label>
+                )}
+                {user?.whatsapp_phone && (
+                  <label className="checkbox-inline">
+                    <input
+                      type="checkbox"
+                      checked={contactMethods.includes('whatsapp')}
+                      onChange={() => toggleContactMethod('whatsapp')}
+                    />
+                    <span>{t("Allow WhatsApp contact requests")}</span>
+                  </label>
+                )}
+              </div>
+              {!user?.phone && (
+                <Link to="/profile" className="text-sm font-semibold text-[#0f766e]">
+                  {t("Add a mobile number in your profile to enable contact options")}
+                </Link>
+              )}
+              {user?.phone && !user.whatsapp_phone && (
+                <Link to="/profile" className="text-sm font-semibold text-[#0f766e]">
+                  {t("Add a WhatsApp number in your profile to enable WhatsApp requests")}
+                </Link>
+              )}
             </div>
 
             <div className="form-submit-row">

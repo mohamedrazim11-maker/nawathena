@@ -53,6 +53,7 @@ CREATE TABLE properties (
   member_count INTEGER,
   availability_status TEXT NOT NULL DEFAULT 'available'
     CHECK (availability_status IN ('available', 'pre_booked', 'not_available')),
+  contact_methods JSONB NOT NULL DEFAULT '["call"]'::jsonb,
   is_available BOOLEAN NOT NULL DEFAULT true,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'archived')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -70,7 +71,13 @@ ALTER TABLE properties DROP CONSTRAINT IF EXISTS properties_availability_status_
 ALTER TABLE properties ADD CONSTRAINT properties_availability_status_check
   CHECK (availability_status IN ('available', 'pre_booked', 'not_available'));
 UPDATE properties
-SET availability_status = CASE WHEN is_available THEN 'available' ELSE 'not_available' END;
+SET availability_status = 'not_available'
+WHERE availability_status = 'available' AND is_available IS FALSE;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS contact_methods JSONB NOT NULL DEFAULT '["call"]'::jsonb;
+ALTER TABLE properties DROP CONSTRAINT IF EXISTS properties_contact_methods_check;
+ALTER TABLE properties ADD CONSTRAINT properties_contact_methods_check
+  CHECK (jsonb_typeof(contact_methods) = 'array'
+    AND contact_methods <@ '["call", "whatsapp"]'::jsonb);
 
 -- Property images (Cloudinary-backed)
 CREATE TABLE property_images (
@@ -123,10 +130,15 @@ CREATE TABLE inquiries (
   sender_email TEXT NOT NULL,
   sender_phone TEXT NOT NULL,
   message TEXT NOT NULL,
+  contact_method TEXT CHECK (contact_method IN ('call', 'whatsapp')),
   status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'read', 'replied', 'archived')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS contact_method TEXT;
+ALTER TABLE inquiries DROP CONSTRAINT IF EXISTS inquiries_contact_method_check;
+ALTER TABLE inquiries ADD CONSTRAINT inquiries_contact_method_check
+  CHECK (contact_method IS NULL OR contact_method IN ('call', 'whatsapp'));
 
 -- Property reports (moderation)
 CREATE TABLE property_reports (

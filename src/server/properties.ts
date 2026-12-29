@@ -5,7 +5,14 @@ import { pool } from './db'
 export const propertyProjection = `
   SELECT p.id, p.owner_id, p.title, p.description, p.accommodation_type,
     p.monthly_rent, p.security_deposit, p.district, p.town, p.address,
-    p.latitude, p.longitude, p.facilities, p.max_occupants, p.is_available,
+    p.latitude, p.longitude, p.facilities, p.max_occupants,
+    COALESCE((
+      SELECT jsonb_agg(method)
+      FROM jsonb_array_elements_text(p.contact_methods) AS method
+      WHERE (method = 'call' AND u.phone IS NOT NULL)
+        OR (method = 'whatsapp' AND u.whatsapp_phone IS NOT NULL)
+    ), '[]'::jsonb) AS contact_methods,
+    p.is_available,
     p.rental_basis, p.member_count, p.availability_status,
     p.status, p.created_at, p.updated_at,
     jsonb_build_object(
@@ -152,6 +159,14 @@ function normalizePropertyFields(payload: Record<string, unknown>, create: boole
     }
     normalized.availability_status = status
   }
+  if ('contact_methods' in payload || create) {
+    const methods = payload.contact_methods ?? ['call']
+    if (!Array.isArray(methods) || methods.length === 0 ||
+        methods.some((method) => method !== 'call' && method !== 'whatsapp')) {
+      throw new ApiError(422, 'Select at least one valid contact method.')
+    }
+    normalized.contact_methods = [...new Set(methods)]
+  }
   if ('is_available' in payload || 'availability_status' in payload || create) {
     let value = payload.is_available
     if ('availability_status' in payload) {
@@ -166,6 +181,23 @@ function normalizePropertyFields(payload: Record<string, unknown>, create: boole
     }
   }
   return normalized
+}
+
+async function assertOwnerContactMethods(ownerId: number, methods: unknown) {
+  if (!Array.isArray(methods)) {
+    throw new ApiError(422, 'Select at least one valid contact method.')
+  }
+  const owner = await pool.query<{ phone: string | null; whatsapp_phone: string | null }>(
+    'SELECT phone, whatsapp_phone FROM users WHERE id = $1',
+    [ownerId],
+  )
+  const contacts = owner.rows[0]
+  if (methods.includes('call') && !contacts?.phone) {
+    throw new ApiError(422, 'Add a mobile number to your profile before enabling calls.')
+  }
+  if (methods.includes('whatsapp') && !contacts?.whatsapp_phone) {
+    throw new ApiError(422, 'Add a WhatsApp number to your profile before enabling WhatsApp.')
+  }
 }
 
 export async function listProperties(
@@ -333,6 +365,7 @@ export async function listProperties(
 export async function createProperty(request: NextRequest, payload: Record<string, unknown>) {
   const owner = await requireRole(request, 'owner')
   const data = normalizePropertyFields(payload, true)
+  await assertOwnerContactMethods(owner.id, data.contact_methods)
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
@@ -341,17 +374,17 @@ export async function createProperty(request: NextRequest, payload: Record<strin
         owner_id, title, description, accommodation_type, monthly_rent,
         security_deposit, district, town, address, latitude, longitude,
         location, facilities, max_occupants, rental_basis, member_count,
-        availability_status, is_available, status
+        availability_status, contact_methods, is_available, status
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
         ST_SetSRID(ST_MakePoint($12, $10), 4326), $13::jsonb, $14, $15, $16,
-        $17, $18, 'approved')
+        $17, $18::jsonb, $19, 'approved')
        RETURNING id`,
       [
         owner.id, data.title, data.description, data.accommodation_type, data.monthly_rent,
         data.security_deposit, data.district, data.town, data.address,
         data.latitude, data.longitude, data.longitude, JSON.stringify(data.facilities),
         data.max_occupants, data.rental_basis, data.member_count,
-        data.availability_status, data.is_available,
+        data.availability_status, JSON.stringify(data.contact_methods), data.is_available,
       ],
     )
     const propertyId = inserted.rows[0].id
@@ -386,16 +419,20 @@ export async function updateProperty(
   const allowed = new Set([
     'title', 'description', 'accommodation_type', 'monthly_rent', 'security_deposit',
     'district', 'town', 'address', 'latitude', 'longitude', 'facilities',
-    'max_occupants', 'rental_basis', 'member_count', 'availability_status', 'is_available',
+    'max_occupants', 'rental_basis', 'member_count', 'availability_status',
+    'contact_methods', 'is_available',
   ])
   const data = normalizePropertyFields(payload, false)
+  if (data.contact_methods) {
+    await assertOwnerContactMethods(owner.id, data.contact_methods)
+  }
   const keys = Object.keys(data).filter((key) => allowed.has(key))
   if (!keys.length) return current
   const columns: Record<string, string> = { ...Object.fromEntries([...allowed].map((key) => [key, key])) }
   const values: unknown[] = []
   const updates = keys.map((key) => {
-    values.push(key === 'facilities' ? JSON.stringify(data[key]) : data[key])
-    return `${columns[key]} = $${values.length}${key === 'facilities' ? '::jsonb' : ''}`
+    values.push(key === 'facilities' || key === 'contact_methods' ? JSON.stringify(data[key]) : data[key])
+    return `${columns[key]} = $${values.length}${key === 'facilities' || key === 'contact_methods' ? '::jsonb' : ''}`
   })
   if (keys.includes('latitude') || keys.includes('longitude')) {
     const latIndex = keys.indexOf('latitude')

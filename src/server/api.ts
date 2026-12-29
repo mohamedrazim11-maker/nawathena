@@ -132,6 +132,12 @@ const propertyJsonProjection = `jsonb_build_object(
   'facilities', p.facilities, 'max_occupants', p.max_occupants,
   'rental_basis', p.rental_basis, 'member_count', p.member_count,
   'availability_status', p.availability_status,
+  'contact_methods', COALESCE((
+    SELECT jsonb_agg(method)
+    FROM jsonb_array_elements_text(p.contact_methods) AS method
+    WHERE (method = 'call' AND u.phone IS NOT NULL)
+      OR (method = 'whatsapp' AND u.whatsapp_phone IS NOT NULL)
+  ), '[]'::jsonb),
   'is_available', p.is_available, 'status', p.status,
   'created_at', p.created_at, 'updated_at', p.updated_at,
   'owner', jsonb_build_object(
@@ -573,29 +579,37 @@ export const handleApi: ApiHandler = async (request, context) => {
         return json((await reportRows('WHERE r.id = $1', [result.rows[0].id]))[0], 201)
       }
       if (parts[2] === 'contact' && parts.length === 3 && method === 'POST') {
-        const user = await currentUser(request, true)
+        const user = await requireRole(request, 'customer', 'owner', 'admin')
         const prop = await pool.query(
-          `SELECT p.id, p.title, p.owner_id, u.phone, u.secondary_phone, u.whatsapp_phone
+          `SELECT p.id, p.title, p.owner_id, p.contact_methods,
+             u.phone, u.whatsapp_phone
            FROM properties p JOIN users u ON u.id = p.owner_id WHERE p.id = $1`,
           [propertyId],
         )
         if (!prop.rows[0]) throw new ApiError(404, `Property with ID ${propertyId} was not found.`)
         if (user?.id === prop.rows[0].owner_id) throw new ApiError(400, 'You cannot contact yourself through your own listing.')
-        const contactMethod = assertStatus(body.method, ['call', 'secondary_call', 'whatsapp'], 'contact method')
-        const phone = contactMethod === 'call' ? prop.rows[0].phone
-          : contactMethod === 'secondary_call' ? prop.rows[0].secondary_phone : prop.rows[0].whatsapp_phone
-        if (!phone) throw new ApiError(422, 'The owner has not provided that contact method.')
-        await pool.query(
-          `INSERT INTO contact_interactions (property_id, visitor_id, method, target_phone)
-           VALUES ($1,$2,$3,$4)`,
-          [propertyId, user?.id ?? null, contactMethod, phone],
+        const contactMethod = assertStatus(body.method, ['call', 'whatsapp'], 'contact method')
+        const ownerPhone = contactMethod === 'call'
+          ? prop.rows[0].phone
+          : prop.rows[0].whatsapp_phone
+        if (!prop.rows[0].contact_methods.includes(contactMethod) || !ownerPhone) {
+          throw new ApiError(422, 'The owner has not enabled that contact method.')
+        }
+        if (!user.phone) {
+          throw new ApiError(422, 'Add a phone number to your profile so the owner can respond to your request.')
+        }
+        const message = `Please contact me via ${contactMethod === 'call' ? 'phone call' : 'WhatsApp'} about "${prop.rows[0].title}".`
+        const inquiry = await pool.query(
+          `INSERT INTO inquiries (
+             property_id, sender_id, sender_name, sender_email, sender_phone,
+             message, contact_method
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+          [
+            propertyId, user.id, user.full_name, user.email, user.phone,
+            message, contactMethod,
+          ],
         )
-        const digits = String(phone).replace(/\D/g, '')
-        const international = String(phone).startsWith('+') ? digits : digits.startsWith('0') ? `94${digits.slice(1)}` : digits
-        const url = contactMethod === 'whatsapp'
-          ? `https://wa.me/${international}?text=${encodeURIComponent(`Hi, I'm interested in your listing "${prop.rows[0].title}" on Nawathena. Is it still available?`)}`
-          : `tel:${phone}`
-        return json({ method: contactMethod, url }, 201)
+        return json((await inquiryRows('WHERE i.id = $1', [inquiry.rows[0].id]))[0], 201)
       }
       if (parts.length === 3 && parts[2] === 'images') {
         if (method === 'GET') {

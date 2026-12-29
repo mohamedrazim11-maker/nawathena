@@ -42,9 +42,8 @@ import { ACCOMMODATION_TYPE_LABELS, formatLkr } from '../types/property'
 import type { Property } from '../types/property'
 
 const CONTACT_METHOD_LABELS: Record<ContactMethod, string> = {
-  call: 'Call mobile',
-  secondary_call: 'Call secondary number',
-  whatsapp: 'WhatsApp',
+  call: 'Request a phone call',
+  whatsapp: 'Request WhatsApp contact',
 }
 
 export function PropertyDetailPage() {
@@ -78,6 +77,7 @@ export function PropertyDetailPage() {
 
   const [showContactOptions, setShowContactOptions] = useState(false)
   const [contactError, setContactError] = useState<string | null>(null)
+  const [contactSuccess, setContactSuccess] = useState<string | null>(null)
   const [isStartingContact, setIsStartingContact] = useState(false)
 
   // Report listing state
@@ -188,13 +188,7 @@ export function PropertyDetailPage() {
   const isOwner = Boolean(
     user && property && user.role === 'owner' && user.id === property.owner_id,
   )
-  const ownerContactMethods: ContactMethod[] = property?.owner
-    ? [
-        ...(property.owner.has_mobile_number ? (['call'] as const) : []),
-        ...(property.owner.has_secondary_number ? (['secondary_call'] as const) : []),
-        ...(property.owner.has_whatsapp_number ? (['whatsapp'] as const) : []),
-      ]
-    : []
+  const ownerContactMethods: ContactMethod[] = property?.contact_methods ?? []
 
   const handleToggleAvailability = async () => {
     if (!property) return
@@ -265,10 +259,16 @@ export function PropertyDetailPage() {
   const handleOwnerContact = async (method: ContactMethod) => {
     if (!property) return
     setContactError(null)
+    setContactSuccess(null)
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: { pathname: `/properties/${property.id}` } } })
+      return
+    }
     setIsStartingContact(true)
     try {
-      const contact = await engagementService.contactPropertyOwner(property.id, method)
-      window.location.assign(contact.url)
+      await engagementService.contactPropertyOwner(property.id, method)
+      setContactSuccess(t('Your contact request was sent through Nawathena. The owner can respond using your profile contact details.'))
+      setShowContactOptions(false)
     } catch (err) {
       setContactError(
         extractApiErrorMessage(err, t('Unable to start contact with the property owner.')),
@@ -607,11 +607,14 @@ export function PropertyDetailPage() {
                       >
                         <Phone size={15} />
                         {isStartingContact
-                          ? t('Connecting...')
+                          ? t('Sending request...')
                           : ownerContactMethods.length
                             ? t('Contact owner')
                             : t('No contact number provided')}
                       </button>
+                      <span className="text-xs text-slate-500">
+                        {t("Contact requests stay on Nawathena; the owner's number is not revealed.")}
+                      </span>
                       {showContactOptions && (
                         <div className="flex flex-wrap gap-2" aria-label={t("Choose contact method")}>
                           {ownerContactMethods.map((method) => (
@@ -635,6 +638,11 @@ export function PropertyDetailPage() {
                       {contactError && (
                         <span className="text-sm text-red-600" role="alert">
                           {contactError}
+                        </span>
+                      )}
+                      {contactSuccess && (
+                        <span className="text-sm text-emerald-700" role="status">
+                          {contactSuccess}
                         </span>
                       )}
                     </dd>

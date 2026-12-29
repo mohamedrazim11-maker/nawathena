@@ -121,6 +121,13 @@ export function OwnerInquiriesPage() {
                   </div>
                 </div>
 
+                {inq.contact_method && (
+                  <span className="inline-flex rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800">
+                    {inq.contact_method === 'call'
+                      ? t('Phone call requested through Nawathena')
+                      : t('WhatsApp contact requested through Nawathena')}
+                  </span>
+                )}
                 <p className="text-sm text-slate-700 m-0">{inq.message}</p>
 
                 <div className="flex flex-wrap gap-4 text-xs text-slate-600 pt-1 border-t border-[#f1efe7]">
