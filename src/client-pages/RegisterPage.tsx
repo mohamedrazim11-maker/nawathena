@@ -20,12 +20,19 @@ import type { PublicRegistrationRole } from '../types/auth'
 
 export function RegisterPage() {
   const { t } = useLanguage()
-  const { isAuthenticated, register } = useAuth()
+  const { user, availableRoles, isAuthenticated, register } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
 
+  const roleParam = searchParams.get('role')
   const initialRole: PublicRegistrationRole =
-    searchParams.get('role') === 'owner' ? 'owner' : 'customer'
+    roleParam === 'owner' ? 'owner' : 'customer'
+  const isAddingSecondRole = Boolean(
+    isAuthenticated &&
+      user &&
+      (roleParam === 'owner' || roleParam === 'customer') &&
+      !availableRoles.includes(roleParam),
+  )
 
   const [role, setRole] = useState<PublicRegistrationRole>(initialRole)
   const [fullName, setFullName] = useState('')
@@ -52,8 +59,14 @@ export function RegisterPage() {
 
   const isPasswordStrong = Object.values(passwordChecks).every(Boolean)
 
-  if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />
+  if (isAuthenticated && user && !isAddingSecondRole) {
+    const dest =
+      user.role === 'owner'
+        ? '/owner/dashboard'
+        : user.role === 'admin'
+          ? '/adminNawathen'
+          : '/customer/dashboard'
+    return <Navigate to={dest} replace />
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -109,7 +122,11 @@ export function RegisterPage() {
         return
       }
 
-      navigate('/dashboard', { replace: true })
+      const nextRoute =
+        (result.user?.role ?? role) === 'owner'
+          ? '/owner/dashboard'
+          : '/customer/dashboard'
+      navigate(nextRoute, { replace: true })
     } catch (err) {
       setError(
         extractApiErrorMessage(err, t('Unable to create your account. Please try again.')),
@@ -130,7 +147,7 @@ export function RegisterPage() {
           <div className="aside-note">
             <strong>{t("Role-based security")}</strong>
             <p>{t("Public sign-up supports")} <strong>{t('Customer')}</strong> {t('and')}{' '}
-              <strong>{t("Property Owner")}</strong> {t('accounts. Administrator accounts are provisioned separately by an existing platform admin.')}
+              <strong>{t("Property Owner")}</strong> {t('accounts. Each email and mobile number can only be registered once per role, and the same email can hold both Customer and Property Owner accounts using the same password.')}
             </p>
           </div>
         </aside>

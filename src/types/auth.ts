@@ -4,6 +4,7 @@ export type PublicRegistrationRole = 'customer' | 'owner'
 
 export interface User {
   id: string
+  auth_user_id?: string
   full_name: string
   email: string
   phone: string | null
@@ -14,22 +15,26 @@ export interface User {
   is_verified: boolean
   created_at: string
   updated_at: string
+  available_roles?: UserRole[]
 }
 
 export interface AuthSessionResponse {
   user: User | null
-  session: {
-    access_token: string
-    refresh_token: string
+  session?: {
+    access_token?: string
+    refresh_token?: string
     expires_at?: number
   } | null
   needsEmailConfirmation: boolean
+  requiresRoleSelection?: boolean
+  availableRoles?: UserRole[]
   message?: string
 }
 
 export interface LoginPayload {
   email: string
   password: string
+  role?: PublicRegistrationRole
 }
 
 export interface AdminLoginPayload {

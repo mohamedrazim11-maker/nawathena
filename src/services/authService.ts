@@ -1,123 +1,75 @@
-import { supabaseBrowser } from '@/lib/supabase/client'
-import { mapProfile, PROFILE_COLUMNS } from '@/lib/supabase/profile'
 import { apiClient } from './api'
 import type {
   AdminCreateUserPayload,
   AdminLoginPayload,
   AuthSessionResponse,
   LoginPayload,
+  PublicRegistrationRole,
   RegisterPayload,
   RolePortalResponse,
   User,
   UserRole,
 } from '../types/auth'
 
-async function requireProfile(userId: string): Promise<User> {
-  const { data, error } = await supabaseBrowser()
-    .from('profiles')
-    .select(PROFILE_COLUMNS)
-    .eq('id', userId)
-    .maybeSingle()
-
-  if (error) throw new Error('Unable to load your profile.')
-  if (!data) throw new Error('Profile not found. Please sign in again.')
-  return mapProfile(data as Record<string, unknown>)
+interface ApiAuthPayload {
+  user: User | null
+  needs_email_confirmation?: boolean
+  requires_role_selection?: boolean
+  available_roles?: UserRole[]
+  message?: string
 }
 
-function authErrorMessage(error: { message: string }, fallback: string): string {
-  const message = error.message
-  if (/already (registered|exists)/i.test(message)) {
-    return 'An account with this email address already exists.'
+function mapAuthResponse(data: ApiAuthPayload): AuthSessionResponse {
+  return {
+    user: data.user ?? null,
+    session: null,
+    needsEmailConfirmation: Boolean(data.needs_email_confirmation),
+    requiresRoleSelection: Boolean(data.requires_role_selection),
+    availableRoles: data.available_roles ?? (data.user ? [data.user.role] : []),
+    message: data.message,
   }
-  return message || fallback
 }
 
 export const authService = {
   async register(payload: RegisterPayload): Promise<AuthSessionResponse> {
-    const { data, error } = await supabaseBrowser().auth.signUp({
-      email: payload.email,
-      password: payload.password,
-      options: {
-        data: {
-          full_name: payload.full_name,
-          phone: payload.phone ?? '',
-          secondary_phone: payload.secondary_phone ?? '',
-          whatsapp_phone: payload.whatsapp_phone ?? '',
-          role: payload.role,
-        },
-      },
-    })
-
-    if (error) throw new Error(authErrorMessage(error, 'Unable to create your account.'))
-
-    if (!data.session || !data.user) {
-      return {
-        user: null,
-        session: null,
-        needsEmailConfirmation: true,
-        message: 'Please check your email and follow the confirmation link before signing in.',
-      }
-    }
-
-    return {
-      user: await requireProfile(data.user.id),
-      session: data.session,
-      needsEmailConfirmation: false,
-    }
+    const response = await apiClient.post<ApiAuthPayload>(
+      '/api/v1/auth/register',
+      payload,
+    )
+    return mapAuthResponse(response.data)
   },
 
   async login(payload: LoginPayload): Promise<AuthSessionResponse> {
-    const { data, error } = await supabaseBrowser().auth.signInWithPassword({
-      email: payload.email,
-      password: payload.password,
-    })
+    const response = await apiClient.post<ApiAuthPayload>(
+      '/api/v1/auth/login',
+      payload,
+    )
+    return mapAuthResponse(response.data)
+  },
 
-    if (error) throw new Error(error.message || 'Invalid email or password.')
-    if (!data.session || !data.user) throw new Error('Unable to sign in.')
-
-    const user = await requireProfile(data.user.id)
-    if (!user.is_active) {
-      await supabaseBrowser().auth.signOut()
-      throw new Error('This user account has been deactivated.')
-    }
-
-    return { user, session: data.session, needsEmailConfirmation: false }
+  async selectRole(role: PublicRegistrationRole): Promise<AuthSessionResponse> {
+    const response = await apiClient.post<ApiAuthPayload>(
+      '/api/v1/auth/select-role',
+      { role },
+    )
+    return mapAuthResponse(response.data)
   },
 
   async adminLogin(payload: AdminLoginPayload): Promise<AuthSessionResponse> {
-    const { data, error } = await supabaseBrowser().auth.signInWithPassword({
-      email: payload.email,
-      password: payload.password,
-    })
-
-    if (error) throw new Error('Invalid administrator credentials.')
-    if (!data.session || !data.user) throw new Error('Invalid administrator credentials.')
-
-    const user = await requireProfile(data.user.id)
-    if (user.role !== 'admin') {
-      await supabaseBrowser().auth.signOut()
-      throw new Error('Invalid administrator credentials.')
-    }
-    if (!user.is_active) {
-      await supabaseBrowser().auth.signOut()
-      throw new Error('This administrator account has been deactivated.')
-    }
-
-    return { user, session: data.session, needsEmailConfirmation: false }
+    const response = await apiClient.post<ApiAuthPayload>(
+      '/api/v1/auth/admin/login',
+      payload,
+    )
+    return mapAuthResponse(response.data)
   },
 
   async getCurrentUser(): Promise<User> {
-    const {
-      data: { user },
-      error,
-    } = await supabaseBrowser().auth.getUser()
-
-    if (error || !user) throw new Error('Not authenticated.')
-    return requireProfile(user.id)
+    const response = await apiClient.get<User>('/api/v1/auth/me')
+    return response.data
   },
 
   async logout(): Promise<void> {
-    await supabaseBrowser().auth.signOut()
+    await apiClient.post('/api/v1/auth/logout')
   },
 
   async verifyRolePortal(role: UserRole): Promise<RolePortalResponse> {
