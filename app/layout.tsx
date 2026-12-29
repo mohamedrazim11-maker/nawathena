@@ -1,0 +1,25 @@
+import type { Metadata } from 'next'
+import 'leaflet/dist/leaflet.css'
+import '../src/index.css'
+import { AppShell } from '../src/app-shell'
+
+export const metadata: Metadata = {
+  title: 'Nawathena | Accommodation Across Sri Lanka',
+  description:
+    'Discover and list boarding, rooms, annexes, and homes across Sri Lanka.',
+}
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode
+}>) {
+  return (
+    <html lang="en">
+      <body>
+        <AppShell />
+        {children}
+      </body>
+    </html>
+  )
+}
