@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -39,6 +40,7 @@ import {
   ACCOMMODATION_TYPE_LABELS,
   ACCOMMODATION_TYPE_OPTIONS,
   COMMON_FACILITIES,
+  SRI_LANKA_DISTRICT_CITIES,
   SRI_LANKA_DISTRICT_COORDS,
   formatLkr,
 } from '../types/property'
@@ -140,6 +142,7 @@ function draftToSearchParams(draft: SearchDraft): URLSearchParams {
 }
 
 export function PropertiesPage() {
+  const { t } = useLanguage()
   const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const searchKey = searchParams.toString()
@@ -258,7 +261,7 @@ export function PropertiesPage() {
       })
       .catch((err) => {
         if (active) {
-          setError(extractApiErrorMessage(err, 'Unable to load property listings.'))
+          setError(extractApiErrorMessage(err, t('Unable to load property listings.')))
         }
       })
       .finally(() => {
@@ -268,7 +271,7 @@ export function PropertiesPage() {
     return () => {
       active = false
     }
-  }, [applied])
+  }, [applied, t])
 
   const filteredLandmarks = useMemo(
     () =>
@@ -298,12 +301,31 @@ export function PropertiesPage() {
   }, [filterMeta])
 
   const districtOptions = useMemo(() => {
-    const merged = new Set<string>(Object.keys(SRI_LANKA_DISTRICT_COORDS))
+    const merged = new Set<string>([
+      ...Object.keys(SRI_LANKA_DISTRICT_CITIES),
+      ...Object.keys(SRI_LANKA_DISTRICT_COORDS),
+    ])
     for (const d of filterMeta?.districts || []) {
       merged.add(d)
     }
     return Array.from(merged).sort()
   }, [filterMeta])
+  const cityOptions = useMemo(() => {
+    if (!district) return []
+
+    const cities = [
+      ...(SRI_LANKA_DISTRICT_CITIES[district] || []),
+      ...(filterMeta?.towns_by_district?.[district] || []),
+    ]
+    const uniqueCities = new Map<string, string>()
+    for (const city of cities) {
+      const key = city.trim().toLocaleLowerCase()
+      if (key && !uniqueCities.has(key)) {
+        uniqueCities.set(key, city.trim())
+      }
+    }
+    return Array.from(uniqueCities.values()).sort((a, b) => a.localeCompare(b))
+  }, [district, filterMeta])
 
   const applyDraft = (overrides?: Partial<SearchDraft>) => {
     const nextDraft: SearchDraft = {
@@ -409,13 +431,9 @@ export function PropertiesPage() {
       <div className="container catalog-stack">
         <section className="catalog-header">
           <div>
-            <span className="eyebrow">Explore Sri Lanka</span>
-            <h1>Find Your Accommodation</h1>
-            <p>
-              Search by town, budget, facilities, availability, or PostGIS proximity
-              around universities, hospitals, workplaces, railway stations, and bus
-              terminals.
-            </p>
+            <span className="eyebrow">{t("Explore Sri Lanka")}</span>
+            <h1>{t("Find Your Accommodation")}</h1>
+            <p>{t("Search by town, budget, facilities, availability, or PostGIS proximity around universities, hospitals, workplaces, railway stations, and bus terminals.")}</p>
           </div>
           <div className="header-cta-group">
             <button
@@ -424,13 +442,11 @@ export function PropertiesPage() {
               onClick={() => setShowMap((prev) => !prev)}
             >
               <MapIcon size={17} />
-              {showMap ? 'Hide Map' : 'Show Map'}
+              {showMap ? t('Hide Map') : t('Show Map')}
             </button>
             {user?.role === 'owner' && (
               <Link to="/properties/new" className="btn btn-primary">
-                <Plus size={18} />
-                Add Property
-              </Link>
+                <Plus size={18} />{t("Add Property")}</Link>
             )}
           </div>
         </section>
@@ -441,7 +457,7 @@ export function PropertiesPage() {
               <Search size={17} className="input-icon" aria-hidden="true" />
               <input
                 type="text"
-                placeholder="Keywords (e.g., university, quiet, furnished)..."
+                placeholder={t("Keywords (e.g., university, quiet, furnished)...")}
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
               />
@@ -452,7 +468,7 @@ export function PropertiesPage() {
               <input
                 type="text"
                 list="town-suggestions"
-                placeholder="Town (e.g., Moratuwa, Nugegoda)"
+                placeholder={t("Town (e.g., Moratuwa, Nugegoda)")}
                 value={town}
                 onChange={(e) => setTown(e.target.value)}
               />
@@ -464,11 +480,14 @@ export function PropertiesPage() {
             </div>
 
             <select
-              aria-label="District"
+              aria-label={t("District")}
               value={district}
-              onChange={(e) => setDistrict(e.target.value)}
+              onChange={(e) => {
+                setDistrict(e.target.value)
+                setTown('')
+              }}
             >
-              <option value="">All districts</option>
+              <option value="">{t("All districts")}</option>
               {districtOptions.map((districtName) => (
                 <option key={districtName} value={districtName}>
                   {districtName}
@@ -477,16 +496,32 @@ export function PropertiesPage() {
             </select>
 
             <select
-              aria-label="Accommodation type"
+              aria-label={t("City")}
+              value={cityOptions.includes(town) ? town : ''}
+              disabled={!district}
+              onChange={(e) => setTown(e.target.value)}
+            >
+              <option value="">
+                {district ? t('All cities') : t('Select a district first')}
+              </option>
+              {cityOptions.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label={t("Accommodation type")}
               value={accommodationType}
               onChange={(e) =>
                 setAccommodationType(e.target.value as AccommodationType | '')
               }
             >
-              <option value="">All accommodation types</option>
+              <option value="">{t("All accommodation types")}</option>
               {ACCOMMODATION_TYPE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {t(opt.label)}
                 </option>
               ))}
             </select>
@@ -496,8 +531,7 @@ export function PropertiesPage() {
             <details className="advanced-search-menu">
               <summary>
                 <span className="advanced-search-title">
-                  <SlidersHorizontal size={16} /> More filters
-                </span>
+                  <SlidersHorizontal size={16} />{t("More filters")}</span>
                 {advancedFilterCount > 0 && (
                   <span className="advanced-filter-count">
                     {advancedFilterCount} selected
@@ -514,8 +548,7 @@ export function PropertiesPage() {
                 <div className="landmark-search-row">
                   <div className="compact-select-group">
                     <label htmlFor="landmark-category-select">
-                      <Navigation size={14} /> Landmark type
-                    </label>
+                      <Navigation size={14} />{t("Landmark type")}</label>
                     <select
                       id="landmark-category-select"
                       value={landmarkCategory}
@@ -525,17 +558,17 @@ export function PropertiesPage() {
                         applyDraft({ landmarkId: '', sortBy: 'newest', page: 1 })
                       }}
                     >
-                      <option value="">All landmark categories</option>
+                      <option value="">{t("All landmark categories")}</option>
                       {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
-                          {opt.label}
+                          {t(opt.label)}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className="compact-select-group">
-                    <label htmlFor="landmark-select">Near landmark (PostGIS)</label>
+                    <label htmlFor="landmark-select">{t("Near landmark (PostGIS)")}</label>
                     <select
                       id="landmark-select"
                       value={landmarkId}
@@ -555,10 +588,10 @@ export function PropertiesPage() {
                         })
                       }}
                     >
-                      <option value="">Any location (no radius filter)</option>
+                      <option value="">{t("Any location (no radius filter)")}</option>
                       {filteredLandmarks.map((lm) => (
                         <option key={lm.id} value={lm.id}>
-                          {lm.name} ({LANDMARK_CATEGORY_LABELS[lm.category]} ·{' '}
+                          {lm.name} ({t(LANDMARK_CATEGORY_LABELS[lm.category])} ·{' '}
                           {lm.district})
                         </option>
                       ))}
@@ -566,8 +599,8 @@ export function PropertiesPage() {
                   </div>
 
                   <div className="compact-select-group">
-                    <label>Straight-line radius</label>
-                    <div className="radius-pills" role="group" aria-label="Search radius">
+                    <label>{t("Straight-line radius")}</label>
+                    <div className="radius-pills" role="group" aria-label={t("Search radius")}>
                       {RADIUS_OPTIONS.map((km) => (
                         <button
                           key={km}
@@ -589,14 +622,13 @@ export function PropertiesPage() {
                 <div className="search-panel-mid">
                   <div className="budget-group">
                     <span className="filter-label">
-                      <SlidersHorizontal size={14} /> Monthly budget (LKR)
-                    </span>
+                      <SlidersHorizontal size={14} />{t("Monthly budget (LKR)")}</span>
                     <div className="budget-inputs">
                       <input
                         type="number"
                         min={0}
                         step="500"
-                        aria-label="Minimum monthly rent"
+                        aria-label={t("Minimum monthly rent")}
                         placeholder={
                           filterMeta?.min_rent
                             ? `Min (${filterMeta.min_rent})`
@@ -605,12 +637,12 @@ export function PropertiesPage() {
                         value={minRent}
                         onChange={(e) => setMinRent(e.target.value)}
                       />
-                      <span>to</span>
+                      <span>{t("to")}</span>
                       <input
                         type="number"
                         min={0}
                         step="500"
-                        aria-label="Maximum monthly rent"
+                        aria-label={t("Maximum monthly rent")}
                         placeholder={
                           filterMeta?.max_rent
                             ? `Max (${filterMeta.max_rent})`
@@ -623,7 +655,7 @@ export function PropertiesPage() {
                   </div>
 
                   <div className="compact-select-group">
-                    <label htmlFor="availability-select">Availability</label>
+                    <label htmlFor="availability-select">{t("Availability")}</label>
                     <select
                       id="availability-select"
                       value={availability}
@@ -633,14 +665,14 @@ export function PropertiesPage() {
                         applyDraft({ availability: nextAvail, page: 1 })
                       }}
                     >
-                      <option value="all">All listings</option>
-                      <option value="available">Available only</option>
-                      <option value="unavailable">Currently unavailable</option>
+                      <option value="all">{t("All listings")}</option>
+                      <option value="available">{t("Available only")}</option>
+                      <option value="unavailable">{t("Currently unavailable")}</option>
                     </select>
                   </div>
 
                   <div className="compact-select-group">
-                    <label htmlFor="sort-select">Sort by</label>
+                    <label htmlFor="sort-select">{t("Sort by")}</label>
                     <select
                       id="sort-select"
                       value={sortBy}
@@ -651,17 +683,17 @@ export function PropertiesPage() {
                       }}
                     >
                       {landmarkId && (
-                        <option value="distance">Nearest (straight-line)</option>
+                        <option value="distance">{t("Nearest (straight-line)")}</option>
                       )}
-                      <option value="newest">Newest first</option>
-                      <option value="rent_asc">Rent: Low to High</option>
-                      <option value="rent_desc">Rent: High to Low</option>
+                      <option value="newest">{t("Newest first")}</option>
+                      <option value="rent_asc">{t("Rent: Low to High")}</option>
+                      <option value="rent_desc">{t("Rent: High to Low")}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="search-facilities-row">
-                  <span className="filter-label">Facilities:</span>
+                  <span className="filter-label">{t("Facilities:")}</span>
                   <div className="facility-picker">
                     {availableFacilityOptions.map((facility) => {
                       const isSelected = selectedFacilities.some(
@@ -685,21 +717,19 @@ export function PropertiesPage() {
 
             <div className="filter-actions">
               <button type="submit" className="btn btn-primary btn-sm">
-                <Search size={15} /> Search
-              </button>
+                <Search size={15} />{t("Search")}</button>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={handleResetFilters}
               >
-                <RotateCcw size={15} /> Reset
-              </button>
+                <RotateCcw size={15} />{t("Reset")}</button>
             </div>
           </div>
         </form>
 
         {hasActiveFilters && (
-          <div className="active-filters-bar" aria-label="Active filters">
+          <div className="active-filters-bar" aria-label={t("Active filters")}>
             {activeLandmark && (
               <button
                 type="button"
@@ -745,7 +775,7 @@ export function PropertiesPage() {
                 className="active-filter-chip"
                 onClick={() => applyDraft({ accommodationType: '' })}
               >
-                Type: {ACCOMMODATION_TYPE_LABELS[applied.accommodationType]}{' '}
+                {t('Type')}: {t(ACCOMMODATION_TYPE_LABELS[applied.accommodationType])}{' '}
                 <X size={13} />
               </button>
             )}
@@ -755,8 +785,8 @@ export function PropertiesPage() {
                 className="active-filter-chip"
                 onClick={() => applyDraft({ minRent: '', maxRent: '' })}
               >
-                Budget: {applied.minRent ? formatLkr(applied.minRent) : 'Any'} –{' '}
-                {applied.maxRent ? formatLkr(applied.maxRent) : 'Any'} <X size={13} />
+                {t('Budget')}: {applied.minRent ? formatLkr(applied.minRent) : t('Any')} –{' '}
+                {applied.maxRent ? formatLkr(applied.maxRent) : t('Any')} <X size={13} />
               </button>
             )}
             {applied.availability !== 'all' && (
@@ -767,7 +797,7 @@ export function PropertiesPage() {
               >
                 {applied.availability === 'available'
                   ? 'Available only'
-                  : 'Unavailable only'}{' '}
+                  : t('Unavailable only')}{' '}
                 <X size={13} />
               </button>
             )}
@@ -794,10 +824,9 @@ export function PropertiesPage() {
         {showMap && (
           <section className="map-showcase-card">
             {activeLandmark && !distanceComparison && properties.length > 0 && (
-              <p className="panel-hint map-helper-note">
-                Radius filter uses <strong>PostGIS straight-line distance</strong>.
+              <p className="panel-hint map-helper-note">{t("Radius filter uses")}<strong>{t('PostGIS straight-line distance')}</strong>.
                 Click any property pin on the map to compare straight-line distance
-                with <strong>actual OpenStreetMap road route distance</strong>.
+                {t('with')} <strong>{t('actual OpenStreetMap road route distance')}</strong>.
               </p>
             )}
 
@@ -806,7 +835,7 @@ export function PropertiesPage() {
                 <div className="distance-card distance-card--straight">
                   <div className="distance-card-title">
                     <Compass size={16} />
-                    <span>Straight-Line Distance</span>
+                    <span>{t("Straight-Line Distance")}</span>
                   </div>
                   <strong>
                     {distanceComparison.straight_line_distance_km.toFixed(2)} km
@@ -823,13 +852,13 @@ export function PropertiesPage() {
                     {distanceComparison.route_available &&
                     distanceComparison.route_distance_km !== null
                       ? `${distanceComparison.route_distance_km.toFixed(2)} km`
-                      : 'Unavailable'}
+                      : t('Unavailable')}
                   </strong>
                   <small>
                     {distanceComparison.route_available &&
                     distanceComparison.route_duration_minutes !== null
                       ? `~${distanceComparison.route_duration_minutes} min via OpenStreetMap roads`
-                      : distanceComparison.message || 'Route could not be calculated.'}
+                      : distanceComparison.message || t('Route could not be calculated.')}
                   </small>
                 </div>
               </div>
@@ -848,9 +877,8 @@ export function PropertiesPage() {
         )}
 
         <div className="catalog-summary">
-          <span>
-            Showing <strong>{properties.length}</strong> of <strong>{total}</strong>{' '}
-            {total === 1 ? 'listing' : 'listings'}
+          <span>{t("Showing")}<strong>{properties.length}</strong> of <strong>{total}</strong>{' '}
+            {t(total === 1 ? 'listing' : 'listings')}
             {activeLandmark
               ? ` within ${applied.radiusKm} km of ${activeLandmark.name}`
               : ''}
@@ -865,52 +893,45 @@ export function PropertiesPage() {
         {isLoading ? (
           <div className="page-loading" role="status">
             <div className="spinner" aria-hidden="true" />
-            <p>Searching accommodation listings...</p>
+            <p>{t("Searching accommodation listings...")}</p>
           </div>
         ) : properties.length === 0 ? (
           <section className="empty-state">
             <Building2 size={34} aria-hidden="true" />
-            <h2>No properties match your search</h2>
-            <p>
-              Try widening your search radius (up to 10 km), adjusting your rental
-              budget, or clearing filters.
-            </p>
+            <h2>{t("No properties match your search")}</h2>
+            <p>{t("Try widening your search radius (up to 10 km), adjusting your rental budget, or clearing filters.")}</p>
             {hasActiveFilters ? (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={handleResetFilters}
               >
-                <RotateCcw size={15} /> Clear all filters
-              </button>
+                <RotateCcw size={15} />{t("Clear all filters")}</button>
             ) : (
               user?.role === 'owner' && (
                 <Link to="/properties/new" className="btn btn-primary btn-sm">
-                  <Plus size={16} /> Create first listing
-                </Link>
+                  <Plus size={16} />{t("Create first listing")}</Link>
               )
             )}
           </section>
         ) : (
           <>
-            <section className="property-grid" aria-label="Property search results">
+            <section className="property-grid" aria-label={t("Property search results")}>
               {properties.map((property) => (
                 <PropertyCard key={property.id} property={property} />
               ))}
             </section>
 
             {totalPages > 1 && (
-              <nav className="pagination-bar" aria-label="Search results pagination">
+              <nav className="pagination-bar" aria-label={t("Search results pagination")}>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   disabled={applied.page <= 1}
                   onClick={() => applyDraft({ page: applied.page - 1 })}
                 >
-                  <ChevronLeft size={16} /> Previous
-                </button>
-                <span>
-                  Page <strong>{applied.page}</strong> of <strong>{totalPages}</strong>
+                  <ChevronLeft size={16} />{t("Previous")}</button>
+                <span>{t("Page")}<strong>{applied.page}</strong> of <strong>{totalPages}</strong>
                 </span>
                 <button
                   type="button"

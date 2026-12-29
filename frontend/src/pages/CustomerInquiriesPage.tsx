@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import { AlertCircle, Compass, MessageSquare } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -7,6 +8,7 @@ import type { Inquiry } from '../types/engagement'
 import { formatLkr } from '../types/property'
 
 export function CustomerInquiriesPage() {
+  const { t } = useLanguage()
   const [inquiries, setInquiries] = useState<Inquiry[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -22,7 +24,7 @@ export function CustomerInquiriesPage() {
         }
       })
       .catch((err) => {
-        if (active) setError(extractApiErrorMessage(err, 'Unable to load inquiry history.'))
+        if (active) setError(extractApiErrorMessage(err, t('Unable to load inquiry history.')))
       })
       .finally(() => {
         if (active) setIsLoading(false)
@@ -30,20 +32,19 @@ export function CustomerInquiriesPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [t])
 
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
         <section className="catalog-header">
           <div>
-            <span className="eyebrow">Customer Inquiries</span>
-            <h1>My Inquiry History</h1>
-            <p>Track all messages you have sent to property owners across Nawathena.</p>
+            <span className="eyebrow">{t("Customer Inquiries")}</span>
+            <h1>{t("My Inquiry History")}</h1>
+            <p>{t("Track all messages you have sent to property owners across Nawathena.")}</p>
           </div>
           <Link to="/properties" className="btn btn-primary btn-sm">
-            <Compass size={16} /> Browse Properties
-          </Link>
+            <Compass size={16} />{t("Browse Properties")}</Link>
         </section>
 
         {error && (
@@ -56,14 +57,14 @@ export function CustomerInquiriesPage() {
         {isLoading ? (
           <div className="page-loading" role="status">
             <div className="spinner" aria-hidden="true" />
-            <p>Loading your inquiries...</p>
+            <p>{t("Loading your inquiries...")}</p>
           </div>
         ) : inquiries.length === 0 ? (
           <section className="empty-state">
             <MessageSquare size={32} aria-hidden="true" />
-            <h2>No inquiries sent yet</h2>
-            <p>Open any property detail page to send an inquiry to the property owner.</p>
-            <Link to="/properties" className="btn btn-primary btn-sm">Find Accommodation</Link>
+            <h2>{t("No inquiries sent yet")}</h2>
+            <p>{t("Open any property detail page to send an inquiry to the property owner.")}</p>
+            <Link to="/properties" className="btn btn-primary btn-sm">{t("Find Accommodation")}</Link>
           </section>
         ) : (
           <div className="space-y-3">
@@ -83,7 +84,7 @@ export function CustomerInquiriesPage() {
                       </p>
                     )}
                   </div>
-                  <span className="role-pill role-pill--customer">{inq.status}</span>
+                  <span className="role-pill role-pill--customer">{t(inq.status)}</span>
                 </div>
                 <p className="text-sm text-slate-700 m-0">{inq.message}</p>
                 <div className="text-xs text-slate-500 flex flex-wrap gap-4">

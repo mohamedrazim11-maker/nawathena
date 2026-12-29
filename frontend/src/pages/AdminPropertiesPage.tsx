@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import { AlertCircle, Archive, ArrowLeft, CheckCircle2, Eye, EyeOff, XCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -7,6 +8,7 @@ import { ACCOMMODATION_TYPE_LABELS, formatLkr } from '../types/property'
 import type { Property, PropertyStatus } from '../types/property'
 
 export function AdminPropertiesPage() {
+  const { t } = useLanguage()
   const [properties, setProperties] = useState<Property[]>([])
   const [statusFilter, setStatusFilter] = useState<PropertyStatus | ''>('')
   const [isLoading, setIsLoading] = useState(true)
@@ -24,7 +26,7 @@ export function AdminPropertiesPage() {
         }
       })
       .catch((err) => {
-        if (active) setError(extractApiErrorMessage(err, 'Unable to load properties.'))
+        if (active) setError(extractApiErrorMessage(err, t('Unable to load properties.')))
       })
       .finally(() => {
         if (active) setIsLoading(false)
@@ -32,7 +34,7 @@ export function AdminPropertiesPage() {
     return () => {
       active = false
     }
-  }, [statusFilter])
+  }, [statusFilter, t])
 
   const handleModerate = async (
     propertyId: number,
@@ -48,7 +50,7 @@ export function AdminPropertiesPage() {
         prev.map((item) => (item.id === updated.id ? updated : item)),
       )
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to moderate property.'))
+      setError(extractApiErrorMessage(err, t('Failed to moderate property.')))
     } finally {
       setBusyId(null)
     }
@@ -66,7 +68,7 @@ export function AdminPropertiesPage() {
         prev.map((item) => (item.id === updated.id ? updated : item)),
       )
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update property availability.'))
+      setError(extractApiErrorMessage(err, t('Failed to update property availability.')))
     } finally {
       setBusyId(null)
     }
@@ -76,26 +78,25 @@ export function AdminPropertiesPage() {
     <main className="catalog-page">
       <div className="container catalog-stack">
         <Link to="/adminNawathen" className="back-link">
-          <ArrowLeft size={16} /> Back to Admin Dashboard
-        </Link>
+          <ArrowLeft size={16} />{t("Back to Admin Dashboard")}</Link>
 
         <section className="catalog-header">
           <div>
-            <span className="eyebrow">Administrator Console</span>
-            <h1>Property Approval &amp; Moderation</h1>
-            <p>Review listings and approve, reject, or archive properties.</p>
+            <span className="eyebrow">{t("Administrator Console")}</span>
+            <h1>{t("Property Approval & Moderation")}</h1>
+            <p>{t("Review listings and approve, reject, or archive properties.")}</p>
           </div>
           <select
-            aria-label="Filter by moderation status"
+            aria-label={t("Filter by moderation status")}
             className="form-control sm:w-56"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as PropertyStatus | '')}
           >
-            <option value="">All statuses</option>
-            <option value="pending">Pending approval</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="archived">Archived</option>
+            <option value="">{t("All statuses")}</option>
+            <option value="pending">{t("Pending approval")}</option>
+            <option value="approved">{t("Approved")}</option>
+            <option value="rejected">{t("Rejected")}</option>
+            <option value="archived">{t("Archived")}</option>
           </select>
         </section>
 
@@ -110,21 +111,21 @@ export function AdminPropertiesPage() {
           {isLoading ? (
             <div className="page-loading" role="status">
               <div className="spinner" aria-hidden="true" />
-              <p>Loading property listings...</p>
+              <p>{t("Loading property listings...")}</p>
             </div>
           ) : properties.length === 0 ? (
-            <p className="panel-hint m-0">No properties match this moderation filter.</p>
+            <p className="panel-hint m-0">{t("No properties match this moderation filter.")}</p>
           ) : (
             <div className="users-table-wrap">
               <table className="users-table">
                 <thead>
                   <tr>
-                    <th>Listing</th>
-                    <th>Owner</th>
-                    <th>Type &amp; Rent</th>
-                    <th>Status</th>
-                    <th>Availability</th>
-                    <th>Actions</th>
+                    <th>{t("Listing")}</th>
+                    <th>{t("Owner")}</th>
+                    <th>{t("Type & Rent")}</th>
+                    <th>{t("Status")}</th>
+                    <th>{t("Availability")}</th>
+                    <th>{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -140,13 +141,13 @@ export function AdminPropertiesPage() {
                       </td>
                       <td>{prop.owner?.full_name || `Owner #${prop.owner_id}`}</td>
                       <td>
-                        <div>{ACCOMMODATION_TYPE_LABELS[prop.accommodation_type]}</div>
+                        <div>{t(ACCOMMODATION_TYPE_LABELS[prop.accommodation_type])}</div>
                         <div className="text-xs text-slate-500">{formatLkr(prop.monthly_rent)}/mo</div>
                       </td>
                       <td>
-                        <span className="role-pill role-pill--owner">{prop.status}</span>
+                        <span className="role-pill role-pill--owner">{t(prop.status)}</span>
                       </td>
-                      <td>{prop.is_available ? 'Available' : 'Unavailable'}</td>
+                      <td>{prop.is_available ? t('Available') : t('Unavailable')}</td>
                       <td>
                         <div className="flex flex-wrap gap-1.5">
                           <button
@@ -155,24 +156,21 @@ export function AdminPropertiesPage() {
                             disabled={busyId === prop.id || prop.status === 'approved'}
                             onClick={() => handleModerate(prop.id, 'approved')}
                           >
-                            <CheckCircle2 size={14} /> Approve
-                          </button>
+                            <CheckCircle2 size={14} />{t("Approve")}</button>
                           <button
                             type="button"
                             className="btn btn-danger btn-sm"
                             disabled={busyId === prop.id || prop.status === 'rejected'}
                             onClick={() => handleModerate(prop.id, 'rejected')}
                           >
-                            <XCircle size={14} /> Reject
-                          </button>
+                            <XCircle size={14} />{t("Reject")}</button>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
                             disabled={busyId === prop.id || prop.status === 'archived'}
                             onClick={() => handleModerate(prop.id, 'archived')}
                           >
-                            <Archive size={14} /> Archive
-                          </button>
+                            <Archive size={14} />{t("Archive")}</button>
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
@@ -180,7 +178,7 @@ export function AdminPropertiesPage() {
                             onClick={() => handleAvailability(prop)}
                           >
                             {prop.is_available ? <EyeOff size={14} /> : <Eye size={14} />}
-                            {prop.is_available ? 'Pause listing' : 'Restore listing'}
+                            {prop.is_available ? t('Pause listing') : t('Restore listing')}
                           </button>
                         </div>
                       </td>

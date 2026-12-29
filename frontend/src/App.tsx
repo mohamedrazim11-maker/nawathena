@@ -6,6 +6,7 @@ import { RouteSEO } from './components/SEO'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/authContextValue'
 import { FavouritesProvider } from './context/FavouritesContext'
+import { LanguageProvider } from './i18n/LanguageContext'
 import { AboutPage } from './pages/AboutPage'
 import { AdminDashboardPage } from './pages/AdminDashboardPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
@@ -46,13 +47,14 @@ function RoleDashboardRedirect() {
 
 export function App() {
   return (
-    <BrowserRouter>
-      <RouteSEO />
-      <AuthProvider>
-        <FavouritesProvider>
-          <div className="app-shell">
-            <Navbar />
-            <Routes>
+    <LanguageProvider>
+      <BrowserRouter>
+        <RouteSEO />
+        <AuthProvider>
+          <FavouritesProvider>
+            <div className="app-shell">
+              <Navbar />
+              <Routes>
               {/* Public pages */}
               <Route path="/" element={<HomePage />} />
               <Route path="/properties" element={<PropertiesPage />} />
@@ -204,12 +206,13 @@ export function App() {
               />
 
               <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-            <Footer />
-          </div>
-        </FavouritesProvider>
-      </AuthProvider>
-    </BrowserRouter>
+              </Routes>
+              <Footer />
+            </div>
+          </FavouritesProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </LanguageProvider>
   )
 }
 

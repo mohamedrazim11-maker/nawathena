@@ -97,6 +97,20 @@ class TestPropertySearch(unittest.TestCase):
                 "max_occupants": 4,
                 "is_available": True,
             },
+            {
+                "title": "Kotikawatta Private Room",
+                "description": "Private room in Kotikawatta.",
+                "accommodation_type": "private_room",
+                "monthly_rent": "60000.00",
+                "district": "Colombo",
+                "town": "Kotikawatta",
+                "address": "5 Main Road, Kotikawatta",
+                "latitude": 6.912,
+                "longitude": 79.921,
+                "facilities": [],
+                "max_occupants": 1,
+                "is_available": True,
+            },
         ]
 
         self.created_ids: list[int] = []
@@ -205,6 +219,14 @@ class TestPropertySearch(unittest.TestCase):
         self.assertIn("Moratuwa", meta["towns"])
         self.assertIn("Nugegoda", meta["towns"])
         self.assertIn("Peradeniya", meta["towns"])
+        self.assertIn("Moratuwa", meta["towns_by_district"]["Colombo"])
+        self.assertIn("Nugegoda", meta["towns_by_district"]["Colombo"])
+        self.assertIn("Kotikawatta", meta["towns_by_district"]["Colombo"])
+        self.assertIn("Peradeniya", meta["towns_by_district"]["Kandy"])
+        self.assertEqual(
+            meta["towns_by_district"]["Colombo"].count("Moratuwa"),
+            1,
+        )
         self.assertIn("Wi-Fi", meta["facilities"])
         self.assertEqual(Decimal(str(meta["min_rent"])), Decimal("11000.00"))
         self.assertEqual(Decimal(str(meta["max_rent"])), Decimal("75000.00"))

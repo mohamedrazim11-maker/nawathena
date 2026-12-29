@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import { AlertCircle, Compass, Heart, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -8,6 +9,7 @@ import { engagementService } from '../services/engagementService'
 import type { Favourite } from '../types/engagement'
 
 export function FavouritesPage() {
+  const { t } = useLanguage()
   const { toggleFavourite } = useFavourites()
   const [favourites, setFavourites] = useState<Favourite[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -24,7 +26,7 @@ export function FavouritesPage() {
         }
       })
       .catch((err) => {
-        if (active) setError(extractApiErrorMessage(err, 'Unable to load saved properties.'))
+        if (active) setError(extractApiErrorMessage(err, t('Unable to load saved properties.')))
       })
       .finally(() => {
         if (active) setIsLoading(false)
@@ -32,14 +34,14 @@ export function FavouritesPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [t])
 
   const handleRemove = async (propertyId: number) => {
     try {
       await toggleFavourite(propertyId)
       setFavourites((prev) => prev.filter((item) => item.property_id !== propertyId))
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to remove favourite.'))
+      setError(extractApiErrorMessage(err, t('Failed to remove favourite.')))
     }
   }
 
@@ -48,13 +50,12 @@ export function FavouritesPage() {
       <div className="container catalog-stack">
         <section className="catalog-header">
           <div>
-            <span className="eyebrow">Saved Listings</span>
-            <h1>Favourite Properties</h1>
-            <p>Quickly revisit accommodation listings you bookmarked while searching.</p>
+            <span className="eyebrow">{t("Saved Listings")}</span>
+            <h1>{t("Favourite Properties")}</h1>
+            <p>{t("Quickly revisit accommodation listings you bookmarked while searching.")}</p>
           </div>
           <Link to="/properties" className="btn btn-primary btn-sm">
-            <Compass size={16} /> Browse More
-          </Link>
+            <Compass size={16} />{t("Browse More")}</Link>
         </section>
 
         {error && (
@@ -67,16 +68,14 @@ export function FavouritesPage() {
         {isLoading ? (
           <div className="page-loading" role="status">
             <div className="spinner" aria-hidden="true" />
-            <p>Loading your favourite properties...</p>
+            <p>{t("Loading your favourite properties...")}</p>
           </div>
         ) : favourites.length === 0 ? (
           <section className="empty-state">
             <Heart size={32} aria-hidden="true" />
-            <h2>No saved properties yet</h2>
-            <p>Tap the heart icon on any listing to save it here for easy comparison.</p>
-            <Link to="/properties" className="btn btn-primary btn-sm">
-              Explore Properties
-            </Link>
+            <h2>{t("No saved properties yet")}</h2>
+            <p>{t("Tap the heart icon on any listing to save it here for easy comparison.")}</p>
+            <Link to="/properties" className="btn btn-primary btn-sm">{t("Explore Properties")}</Link>
           </section>
         ) : (
           <div className="property-grid">
@@ -88,8 +87,7 @@ export function FavouritesPage() {
                   className="btn btn-ghost btn-sm w-full"
                   onClick={() => handleRemove(fav.property_id)}
                 >
-                  <Trash2 size={14} /> Remove from Favourites
-                </button>
+                  <Trash2 size={14} />{t("Remove from Favourites")}</button>
               </div>
             ))}
           </div>

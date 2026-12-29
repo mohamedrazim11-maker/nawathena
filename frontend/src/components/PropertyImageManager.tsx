@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent } from 'react'
 import {
@@ -41,6 +42,7 @@ export function PropertyImageManager({
   onExistingImagesChange,
   onQueuedImagesChange,
 }: PropertyImageManagerProps) {
+  const { t } = useLanguage()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const queuedRef = useRef<QueuedImageItem[]>(queuedImages)
 
@@ -183,10 +185,10 @@ export function PropertyImageManager({
   }
 
   return (
-    <section className="image-manager" aria-label="Property photos">
+    <section className="image-manager" aria-label={t("Property photos")}>
       <div className="image-manager-header">
         <div>
-          <label className="image-manager-title">Property photos</label>
+          <label className="image-manager-title">{t("Property photos")}</label>
           <p className="panel-hint">
             Upload JPG, JPEG, PNG, or WEBP photos up to {MAX_IMAGE_SIZE_MB} MB each (max{' '}
             {MAX_IMAGES_PER_PROPERTY} photos).
@@ -225,8 +227,8 @@ export function PropertyImageManager({
         />
         <UploadCloud size={26} aria-hidden="true" />
         <div>
-          <strong>Click to select or drag and drop photos</strong>
-          <span>Multiple files supported · Stored securely via Cloudinary</span>
+          <strong>{t("Click to select or drag and drop photos")}</strong>
+          <span>{t("Multiple files supported · Stored securely via Cloudinary")}</span>
         </div>
       </div>
 
@@ -260,12 +262,10 @@ export function PropertyImageManager({
                 disabled={isUploading}
               >
                 <ImagePlus size={15} />
-                {isUploading ? 'Uploading...' : 'Upload selected photos'}
+                {t(isUploading ? 'Uploading...' : 'Upload selected photos')}
               </button>
             ) : (
-              <span className="panel-hint">
-                These photos will upload automatically when you publish the listing.
-              </span>
+              <span className="panel-hint">{t("These photos will upload automatically when you publish the listing.")}</span>
             )}
           </div>
 
@@ -305,48 +305,46 @@ export function PropertyImageManager({
                   <img src={image.image_url} alt={`Property photo ${index + 1}`} />
                   {image.is_primary && (
                     <span className="cover-badge">
-                      <Star size={12} /> Cover
-                    </span>
+                      <Star size={12} />{t("Cover")}</span>
                   )}
                   <div className="photo-manage-bar">
                     {!image.is_primary && (
                       <button
                         type="button"
                         className="photo-action-btn"
-                        title="Set as cover photo"
+                        title={t("Set as cover photo")}
                         disabled={isBusy}
                         onClick={() => handleSetPrimary(image.id)}
                       >
-                        <Star size={13} /> Cover
-                      </button>
+                        <Star size={13} />{t("Cover")}</button>
                     )}
                     <button
                       type="button"
                       className="photo-action-btn"
-                      title="Move left"
+                      title={t("Move left")}
                       disabled={isBusy || index === 0}
                       onClick={() => handleMoveExisting(index, -1)}
-                      aria-label="Move photo left"
+                      aria-label={t("Move photo left")}
                     >
                       <ArrowLeft size={13} />
                     </button>
                     <button
                       type="button"
                       className="photo-action-btn"
-                      title="Move right"
+                      title={t("Move right")}
                       disabled={isBusy || index === existingImages.length - 1}
                       onClick={() => handleMoveExisting(index, 1)}
-                      aria-label="Move photo right"
+                      aria-label={t("Move photo right")}
                     >
                       <ArrowRight size={13} />
                     </button>
                     <button
                       type="button"
                       className="photo-action-btn is-danger"
-                      title="Delete photo"
+                      title={t("Delete photo")}
                       disabled={isBusy}
                       onClick={() => handleDeleteExisting(image.id)}
-                      aria-label="Delete photo"
+                      aria-label={t("Delete photo")}
                     >
                       <Trash2 size={13} />
                     </button>

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import type { DistanceComparison, Landmark } from '../types/location'
@@ -45,6 +46,7 @@ export function PropertyMap({
   onSelectProperty,
   height = 420,
 }: PropertyMapProps) {
+  const { language, t } = useLanguage()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const layerGroupRef = useRef<L.LayerGroup | null>(null)
@@ -113,7 +115,7 @@ export function PropertyMap({
         .bindPopup(
           `<div class="map-popup">
             <strong>${escapeHtml(landmark.name)}</strong>
-            <div>${escapeHtml(LANDMARK_CATEGORY_LABELS[landmark.category])}</div>
+            <div>${escapeHtml(t(LANDMARK_CATEGORY_LABELS[landmark.category]))}</div>
             <div>${escapeHtml(landmark.town ? `${landmark.town}, ${landmark.district}` : landmark.district)}</div>
           </div>`,
         )
@@ -174,10 +176,10 @@ export function PropertyMap({
       marker.bindPopup(
         `<div class="map-popup">
           <strong>${escapeHtml(prop.title)}</strong>
-          <div>${escapeHtml(ACCOMMODATION_TYPE_LABELS[prop.accommodation_type])} · ${escapeHtml(formatLkr(prop.monthly_rent))}/mo</div>
+          <div>${escapeHtml(t(ACCOMMODATION_TYPE_LABELS[prop.accommodation_type]))} · ${escapeHtml(formatLkr(prop.monthly_rent))}/mo</div>
           <div>${escapeHtml(prop.town)}, ${escapeHtml(prop.district)}</div>
           ${distLine}
-          <a href="/properties/${prop.id}">Open listing</a>
+          <a href="/properties/${prop.id}">{t("Open listing")}</a>
         </div>`,
       )
 
@@ -198,7 +200,7 @@ export function PropertyMap({
     } else {
       map.setView(SRI_LANKA_CENTER, 7)
     }
-  }, [properties, landmark, radiusKm, selectedPropertyId, distanceComparison])
+  }, [properties, landmark, radiusKm, selectedPropertyId, distanceComparison, language, t])
 
   return (
     <div className="leaflet-map-frame">
@@ -206,12 +208,11 @@ export function PropertyMap({
         ref={containerRef}
         className="leaflet-map-canvas"
         style={{ height: `${height}px` }}
-        aria-label="Interactive OpenStreetMap property map"
+        aria-label={t("Interactive OpenStreetMap property map")}
       />
       <div className="map-legend">
         <span>
-          <i className="legend-dot legend-dot--property" /> Property
-        </span>
+          <i className="legend-dot legend-dot--property" />{t("Property")}</span>
         {landmark && (
           <span>
             <i className="legend-dot legend-dot--landmark" /> Selected Landmark
@@ -221,13 +222,9 @@ export function PropertyMap({
         {distanceComparison && (
           <>
             <span>
-              <i className="legend-line legend-line--straight" /> Straight-line
-              distance (PostGIS)
-            </span>
+              <i className="legend-line legend-line--straight" />{t("Straight-line distance (PostGIS)")}</span>
             <span>
-              <i className="legend-line legend-line--route" /> Actual road route
-              (OpenStreetMap)
-            </span>
+              <i className="legend-line legend-line--route" />{t("Actual road route (OpenStreetMap)")}</span>
           </>
         )}
       </div>

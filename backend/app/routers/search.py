@@ -128,6 +128,6 @@ def search_properties(
 def read_search_filters(
     db: Session = Depends(get_db),
 ) -> SearchFilterMetadataResponse:
-    """Return distinct towns, districts, facilities, and rent bounds from active listings."""
+    """Return location, facility, and rent filter options from active listings."""
     metadata = get_search_filter_metadata(db)
     return SearchFilterMetadataResponse(**metadata)

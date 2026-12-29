@@ -236,6 +236,7 @@ class SearchFilterMetadataResponse(BaseModel):
 
     towns: list[str]
     districts: list[str]
+    towns_by_district: dict[str, list[str]] = Field(default_factory=dict)
     facilities: list[str]
     min_rent: Decimal | None = None
     max_rent: Decimal | None = None

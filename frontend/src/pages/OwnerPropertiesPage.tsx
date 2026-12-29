@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import {
   AlertCircle,
@@ -16,6 +17,7 @@ import { ACCOMMODATION_TYPE_OPTIONS } from '../types/property'
 import type { AccommodationType, Property } from '../types/property'
 
 export function OwnerPropertiesPage() {
+  const { t } = useLanguage()
   const [properties, setProperties] = useState<Property[]>([])
   const [summary, setSummary] = useState<OwnerDashboardSummary | null>(null)
   const [selectedType, setSelectedType] = useState<AccommodationType | ''>('')
@@ -42,7 +44,7 @@ export function OwnerPropertiesPage() {
       })
       .catch((err) => {
         if (active) {
-          setError(extractApiErrorMessage(err, 'Unable to load owner dashboard.'))
+          setError(extractApiErrorMessage(err, t('Unable to load owner dashboard.')))
         }
       })
       .finally(() => {
@@ -52,7 +54,7 @@ export function OwnerPropertiesPage() {
     return () => {
       active = false
     }
-  }, [selectedType])
+  }, [selectedType, t])
 
   const refreshSummary = async () => {
     try {
@@ -76,7 +78,7 @@ export function OwnerPropertiesPage() {
       )
       await refreshSummary()
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update availability.'))
+      setError(extractApiErrorMessage(err, t('Failed to update availability.')))
     } finally {
       setBusyId(null)
     }
@@ -95,7 +97,7 @@ export function OwnerPropertiesPage() {
       setProperties((prev) => prev.filter((item) => item.id !== property.id))
       await refreshSummary()
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to delete property listing.'))
+      setError(extractApiErrorMessage(err, t('Failed to delete property listing.')))
     } finally {
       setBusyId(null)
     }
@@ -108,46 +110,41 @@ export function OwnerPropertiesPage() {
       <div className="container catalog-stack">
         <section className="catalog-header">
           <div>
-            <span className="eyebrow">Owner Portal</span>
-            <h1>Property Owner Dashboard</h1>
-            <p>
-              Manage your accommodation listings, availability, Cloudinary photos,
-              customer inquiries, and per-property subscriptions.
-            </p>
+            <span className="eyebrow">{t("Owner Portal")}</span>
+            <h1>{t("Property Owner Dashboard")}</h1>
+            <p>{t("Manage your accommodation listings, availability, Cloudinary photos, customer inquiries, and per-property subscriptions.")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link to="/owner/inquiries" className="btn btn-secondary btn-sm">
               <MessageSquare size={16} /> Inquiries ({summary?.total_inquiries ?? 0})
             </Link>
             <Link to="/owner/subscriptions" className="btn btn-secondary btn-sm">
-              <CreditCard size={16} /> Subscriptions
-            </Link>
+              <CreditCard size={16} />{t("Subscriptions")}</Link>
             <Link to="/properties/new" className="btn btn-primary btn-sm">
-              <Plus size={16} /> Add Property
-            </Link>
+              <Plus size={16} />{t("Add Property")}</Link>
           </div>
         </section>
 
         {/* Owner KPI Grid */}
         <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           <div className="stat-box">
-            <span>Total properties</span>
+            <span>{t("Total properties")}</span>
             <strong>{summary?.total_properties ?? properties.length}</strong>
           </div>
           <div className="stat-box">
-            <span>Active properties</span>
+            <span>{t("Active properties")}</span>
             <strong className="text-[#047857]">{summary?.active_properties ?? 0}</strong>
           </div>
           <div className="stat-box">
-            <span>Pending approval</span>
+            <span>{t("Pending approval")}</span>
             <strong className="text-[#b45309]">{summary?.pending_approval_properties ?? 0}</strong>
           </div>
           <div className="stat-box">
-            <span>Unavailable</span>
+            <span>{t("Unavailable")}</span>
             <strong className="text-slate-600">{summary?.unavailable_properties ?? 0}</strong>
           </div>
           <Link to="/owner/inquiries" className="stat-box no-underline hover:border-[#0f766e]">
-            <span>Customer inquiries</span>
+            <span>{t("Customer inquiries")}</span>
             <strong>
               {summary?.total_inquiries ?? 0}
               {(summary?.unread_inquiries ?? 0) > 0 && (
@@ -158,32 +155,29 @@ export function OwnerPropertiesPage() {
             </strong>
           </Link>
           <Link to="/owner/subscriptions" className="stat-box no-underline hover:border-[#0f766e]">
-            <span>Subscription status</span>
+            <span>{t("Subscription status")}</span>
             <strong className="text-sm leading-snug">
               {sub
                 ? `${sub.trial} Trial · ${sub.active} Active · ${sub.expired} Expired`
-                : 'Loading...'}
+                : t('Loading...') }
             </strong>
           </Link>
         </section>
 
         <section className="panel-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-sm text-slate-600">
-            Filter your listings by accommodation category or jump directly to edit
-            details and manage photos.
-          </div>
+          <div className="text-sm text-slate-600">{t("Filter your listings by accommodation category or jump directly to edit details and manage photos.")}</div>
           <select
-            aria-label="Filter by accommodation type"
+            aria-label={t("Filter by accommodation type")}
             className="form-control sm:w-64"
             value={selectedType}
             onChange={(e) =>
               setSelectedType(e.target.value as AccommodationType | '')
             }
           >
-            <option value="">All accommodation types</option>
+            <option value="">{t("All accommodation types")}</option>
             {ACCOMMODATION_TYPE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(opt.label)}
               </option>
             ))}
           </select>
@@ -199,31 +193,24 @@ export function OwnerPropertiesPage() {
         {isLoading ? (
           <div className="page-loading" role="status">
             <div className="spinner" aria-hidden="true" />
-            <p>Loading your properties...</p>
+            <p>{t("Loading your properties...")}</p>
           </div>
         ) : properties.length === 0 ? (
           <section className="empty-state">
             <Building2 size={34} aria-hidden="true" />
-            <h2>You have not added any properties yet</h2>
-            <p>
-              Publish your first boarding room, annex, apartment, house, hostel, or
-              guest house listing — your first 3 months are completely free.
-            </p>
+            <h2>{t("You have not added any properties yet")}</h2>
+            <p>{t("Publish your first boarding room, annex, apartment, house, hostel, or guest house listing — your first 3 months are completely free.")}</p>
             <Link to="/properties/new" className="btn btn-primary btn-sm">
-              <Plus size={16} /> Add your first property
-            </Link>
+              <Plus size={16} />{t("Add your first property")}</Link>
           </section>
         ) : (
-          <section className="property-grid" aria-label="My property listings">
+          <section className="property-grid" aria-label={t("My property listings")}>
             {properties.map((property) => (
               <div key={property.id} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs px-1">
-                  <span className="text-slate-500">
-                    Moderation: <strong className="uppercase">{property.status}</strong>
+                  <span className="text-slate-500">{t("Moderation:")}<strong className="uppercase">{t(property.status)}</strong>
                   </span>
-                  <Link to={`/properties/${property.id}/edit`} className="font-semibold">
-                    Manage photos
-                  </Link>
+                  <Link to={`/properties/${property.id}/edit`} className="font-semibold">{t("Manage photos")}</Link>
                 </div>
                 <PropertyCard
                   property={property}

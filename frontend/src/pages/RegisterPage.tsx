@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -18,6 +19,7 @@ import { extractApiErrorMessage } from '../services/api'
 import type { PublicRegistrationRole } from '../types/auth'
 
 export function RegisterPage() {
+  const { t } = useLanguage()
   const { isAuthenticated, register } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -62,29 +64,29 @@ export function RegisterPage() {
     const trimmedPhone = phone.trim()
 
     if (trimmedName.length < 2) {
-      setError('Full name must be at least 2 characters long.')
+      setError(t('Full name must be at least 2 characters long.'))
       return
     }
     if (!trimmedEmail) {
-      setError('Please enter a valid email address.')
+      setError(t('Please enter a valid email address.'))
       return
     }
     if (role === 'owner' && !trimmedPhone) {
-      setError('Property owners must provide a mobile number.')
+      setError(t('Property owners must provide a mobile number.'))
       return
     }
     if (role === 'owner' && whatsappPhone.trim() && !trimmedPhone) {
-      setError('A mobile number is required when providing a WhatsApp number.')
+      setError(t('A mobile number is required when providing a WhatsApp number.'))
       return
     }
     if (!isPasswordStrong) {
       setError(
-        'Password must be at least 8 characters and include uppercase, lowercase, and a number.',
+        t('Password must be at least 8 characters and include uppercase, lowercase, and a number.'),
       )
       return
     }
     if (password !== confirmPassword) {
-      setError('Passwords do not match.')
+      setError(t('Passwords do not match.'))
       return
     }
 
@@ -102,7 +104,7 @@ export function RegisterPage() {
       navigate('/dashboard', { replace: true })
     } catch (err) {
       setError(
-        extractApiErrorMessage(err, 'Unable to create your account. Please try again.'),
+        extractApiErrorMessage(err, t('Unable to create your account. Please try again.')),
       )
     } finally {
       setIsSubmitting(false)
@@ -113,27 +115,22 @@ export function RegisterPage() {
     <main className="auth-page">
       <section className="auth-shell container">
         <aside className="auth-aside">
-          <span className="eyebrow">Join Nawathena</span>
-          <h1>Create your account</h1>
-          <p>
-            Choose whether you are looking for accommodation across Sri Lanka or
-            advertising a property listing.
-          </p>
+          <span className="eyebrow">{t("Join Nawathena")}</span>
+          <h1>{t("Create your account")}</h1>
+          <p>{t("Choose whether you are looking for accommodation across Sri Lanka or advertising a property listing.")}</p>
 
           <div className="aside-note">
-            <strong>Role-based security</strong>
-            <p>
-              Public sign-up supports <strong>Customer</strong> and{' '}
-              <strong>Property Owner</strong> accounts. Administrator accounts are
-              provisioned separately by an existing platform admin.
+            <strong>{t("Role-based security")}</strong>
+            <p>{t("Public sign-up supports")} <strong>{t('Customer')}</strong> {t('and')}{' '}
+              <strong>{t("Property Owner")}</strong> {t('accounts. Administrator accounts are provisioned separately by an existing platform admin.')}
             </p>
           </div>
         </aside>
 
         <div className="auth-card">
           <div className="auth-card-header">
-            <h2>Register</h2>
-            <p>Select your account type and fill in your details.</p>
+            <h2>{t("Register")}</h2>
+            <p>{t("Select your account type and fill in your details.")}</p>
           </div>
 
           {error && (
@@ -145,7 +142,7 @@ export function RegisterPage() {
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             <fieldset className="role-selector">
-              <legend>I want to register as</legend>
+              <legend>{t("I want to register as")}</legend>
               <div className="role-grid">
                 <label
                   className={`role-option ${role === 'customer' ? 'is-selected' : ''}`}
@@ -159,8 +156,8 @@ export function RegisterPage() {
                   />
                   <UserIcon size={20} />
                   <div>
-                    <strong>Customer</strong>
-                    <span>Find boarding, rooms &amp; homes</span>
+                    <strong>{t("Customer")}</strong>
+                    <span>{t("Find boarding, rooms & homes")}</span>
                   </div>
                 </label>
 
@@ -176,15 +173,15 @@ export function RegisterPage() {
                   />
                   <Building2 size={20} />
                   <div>
-                    <strong>Property Owner</strong>
-                    <span>List &amp; manage properties</span>
+                    <strong>{t("Property Owner")}</strong>
+                    <span>{t("List & manage properties")}</span>
                   </div>
                 </label>
               </div>
             </fieldset>
 
             <div className="field-group">
-              <label htmlFor="register-name">Full name</label>
+              <label htmlFor="register-name">{t("Full name")}</label>
               <div className="input-wrapper">
                 <UserIcon size={18} className="input-icon" aria-hidden="true" />
                 <input
@@ -192,7 +189,7 @@ export function RegisterPage() {
                   name="full_name"
                   type="text"
                   autoComplete="name"
-                  placeholder="Kasun Perera"
+                  placeholder={t("Kasun Perera")}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   required
@@ -202,7 +199,7 @@ export function RegisterPage() {
 
             <div className="field-row">
               <div className="field-group">
-                <label htmlFor="register-email">Email address</label>
+                <label htmlFor="register-email">{t("Email address")}</label>
                 <div className="input-wrapper">
                   <Mail size={18} className="input-icon" aria-hidden="true" />
                   <input
@@ -210,7 +207,7 @@ export function RegisterPage() {
                     name="email"
                     type="email"
                     autoComplete="email"
-                    placeholder="kasun@example.com"
+                    placeholder={t("kasun@example.com")}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -220,7 +217,7 @@ export function RegisterPage() {
 
               <div className="field-group">
                 <label htmlFor="register-phone">
-                  {role === 'owner' ? 'Mobile number' : 'Phone (optional)'}
+                  {role === 'owner' ? t('Mobile number') : t('Phone (optional)')}
                 </label>
                 <div className="input-wrapper">
                   <Phone size={18} className="input-icon" aria-hidden="true" />
@@ -229,7 +226,7 @@ export function RegisterPage() {
                     name="phone"
                     type="tel"
                     autoComplete="tel"
-                    placeholder="+94 77 123 4567"
+                    placeholder={t("+94 77 123 4567")}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     required={role === 'owner'}
@@ -241,48 +238,42 @@ export function RegisterPage() {
             {role === 'owner' && (
               <div className="owner-contact-row">
                 <div className="field-group">
-                  <label htmlFor="register-secondary-phone">
-                    Secondary number (optional)
-                  </label>
+                  <label htmlFor="register-secondary-phone">{t("Secondary number (optional)")}</label>
                   <div className="input-wrapper">
                     <Phone size={18} className="input-icon" aria-hidden="true" />
                     <input
                       id="register-secondary-phone"
                       name="secondary_phone"
                       type="tel"
-                      placeholder="+94 77 987 6543"
+                      placeholder={t("+94 77 987 6543")}
                       value={secondaryPhone}
                       onChange={(e) => setSecondaryPhone(e.target.value)}
                     />
                   </div>
                 </div>
                 <div className="field-group">
-                  <label htmlFor="register-whatsapp-phone">
-                    WhatsApp number (optional)
-                  </label>
+                  <label htmlFor="register-whatsapp-phone">{t("WhatsApp number (optional)")}</label>
                   <div className="input-wrapper">
                     <Phone size={18} className="input-icon" aria-hidden="true" />
                     <input
                       id="register-whatsapp-phone"
                       name="whatsapp_phone"
                       type="tel"
-                      placeholder="+94 77 123 4567"
+                      placeholder={t("+94 77 123 4567")}
                       value={whatsappPhone}
                       onChange={(e) => setWhatsappPhone(e.target.value)}
                       disabled={!phone.trim()}
                     />
                   </div>
                   {!phone.trim() && (
-                    <span className="field-hint">
-                      Enter a mobile number first to add WhatsApp.
-                    </span>
+                    <span className="field-hint">{t("Enter a mobile number first to add WhatsApp.")}</span>
                   )}
                 </div>
               </div>
             )}
 
             <div className="field-group">
-              <label htmlFor="register-password">Password</label>
+              <label htmlFor="register-password">{t("Password")}</label>
               <div className="input-wrapper">
                 <Lock size={18} className="input-icon" aria-hidden="true" />
                 <input
@@ -290,7 +281,7 @@ export function RegisterPage() {
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
-                  placeholder="Create a strong password"
+                  placeholder={t("Create a strong password")}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -299,29 +290,25 @@ export function RegisterPage() {
                   type="button"
                   className="password-toggle"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('Hide password') : t('Show password')}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              <ul className="password-checklist" aria-label="Password requirements">
+              <ul className="password-checklist" aria-label={t("Password requirements")}>
                 <li className={passwordChecks.length ? 'is-met' : ''}>
-                  <CheckCircle2 size={14} /> At least 8 characters
-                </li>
+                  <CheckCircle2 size={14} />{t("At least 8 characters")}</li>
                 <li className={passwordChecks.upper ? 'is-met' : ''}>
-                  <CheckCircle2 size={14} /> One uppercase letter
-                </li>
+                  <CheckCircle2 size={14} />{t("One uppercase letter")}</li>
                 <li className={passwordChecks.lower ? 'is-met' : ''}>
-                  <CheckCircle2 size={14} /> One lowercase letter
-                </li>
+                  <CheckCircle2 size={14} />{t("One lowercase letter")}</li>
                 <li className={passwordChecks.digit ? 'is-met' : ''}>
-                  <CheckCircle2 size={14} /> One number
-                </li>
+                  <CheckCircle2 size={14} />{t("One number")}</li>
               </ul>
             </div>
 
             <div className="field-group">
-              <label htmlFor="register-confirm-password">Confirm password</label>
+              <label htmlFor="register-confirm-password">{t("Confirm password")}</label>
               <div className="input-wrapper">
                 <Lock size={18} className="input-icon" aria-hidden="true" />
                 <input
@@ -329,7 +316,7 @@ export function RegisterPage() {
                   name="confirm_password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
-                  placeholder="Re-enter your password"
+                  placeholder={t("Re-enter your password")}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
@@ -343,12 +330,11 @@ export function RegisterPage() {
               disabled={isSubmitting}
             >
               <UserPlus size={18} />
-              {isSubmitting ? 'Creating account...' : 'Create account'}
+              {t(isSubmitting ? 'Creating account...' : 'Create account')}
             </button>
           </form>
 
-          <p className="auth-footer">
-            Already have an account? <Link to="/login">Sign in</Link>
+          <p className="auth-footer">{t("Already have an account?")}<Link to="/login">{t('Sign in')}</Link>
           </p>
         </div>
       </section>

@@ -1,8 +1,10 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { CheckCircle2, Mail, MapPin, Phone, Send } from 'lucide-react'
 
 export function ContactPage() {
+  const { t } = useLanguage()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [subject, setSubject] = useState('')
@@ -22,44 +24,41 @@ export function ContactPage() {
     <main className="catalog-page">
       <div className="container max-w-4xl space-y-6">
         <section className="space-y-2">
-          <span className="eyebrow">Get in Touch</span>
-          <h1 className="text-3xl font-bold text-slate-900 m-0">Contact Nawathena</h1>
-          <p className="text-slate-600 m-0">
-            Have questions about listing a property, subscriptions, or finding
-            accommodation in Sri Lanka? Reach out to our team.
-          </p>
+          <span className="eyebrow">{t("Get in Touch")}</span>
+          <h1 className="text-3xl font-bold text-slate-900 m-0">{t("Contact Nawathena")}</h1>
+          <p className="text-slate-600 m-0">{t("Have questions about listing a property, subscriptions, or finding accommodation in Sri Lanka? Reach out to our team.")}</p>
         </section>
 
         <div className="dashboard-grid">
           <section className="panel-card space-y-4">
-            <h2>Support Channels</h2>
+            <h2>{t("Support Channels")}</h2>
             <dl className="profile-list">
               <div>
-                <dt>Email</dt>
-                <dd className="inline-meta"><Mail size={15} /> support@nawathena.lk</dd>
+                <dt>{t("Email")}</dt>
+                <dd className="inline-meta"><Mail size={15} />{' ' }{t("support@nawathena.lk")}</dd>
               </div>
               <div>
-                <dt>Phone</dt>
-                <dd className="inline-meta"><Phone size={15} /> +94 11 234 5678</dd>
+                <dt>{t("Phone")}</dt>
+                <dd className="inline-meta"><Phone size={15} />{' ' }{t("+94 11 234 5678")}</dd>
               </div>
               <div>
-                <dt>Coverage</dt>
-                <dd className="inline-meta"><MapPin size={15} /> All 25 Districts, Sri Lanka</dd>
+                <dt>{t("Coverage")}</dt>
+                <dd className="inline-meta"><MapPin size={15} />{' ' }{t("All 25 Districts, Sri Lanka")}</dd>
               </div>
             </dl>
           </section>
 
           <section className="panel-card">
-            <h2>Send a Message</h2>
+            <h2>{t("Send a Message")}</h2>
             {submitted && (
               <div className="alert alert-success" role="status">
                 <CheckCircle2 size={18} />
-                <span>Thank you for reaching out. Our support team will respond shortly.</span>
+                <span>{t("Thank you for reaching out. Our support team will respond shortly.")}</span>
               </div>
             )}
             <form className="space-y-3" onSubmit={handleSubmit}>
               <div className="field-group">
-                <label htmlFor="contact-name">Your name</label>
+                <label htmlFor="contact-name">{t("Your name")}</label>
                 <input
                   id="contact-name"
                   className="form-control"
@@ -70,7 +69,7 @@ export function ContactPage() {
                 />
               </div>
               <div className="field-group">
-                <label htmlFor="contact-email">Email address</label>
+                <label htmlFor="contact-email">{t("Email address")}</label>
                 <input
                   id="contact-email"
                   className="form-control"
@@ -81,7 +80,7 @@ export function ContactPage() {
                 />
               </div>
               <div className="field-group">
-                <label htmlFor="contact-subject">Subject</label>
+                <label htmlFor="contact-subject">{t("Subject")}</label>
                 <input
                   id="contact-subject"
                   className="form-control"
@@ -92,7 +91,7 @@ export function ContactPage() {
                 />
               </div>
               <div className="field-group">
-                <label htmlFor="contact-msg">Message</label>
+                <label htmlFor="contact-msg">{t("Message")}</label>
                 <textarea
                   id="contact-msg"
                   className="form-control form-textarea"
@@ -103,8 +102,7 @@ export function ContactPage() {
                 />
               </div>
               <button type="submit" className="btn btn-primary btn-sm">
-                <Send size={15} /> Send Message
-              </button>
+                <Send size={15} />{t("Send Message")}</button>
             </form>
           </section>
         </div>

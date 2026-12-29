@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, CheckCircle2, Save, UserCircle2 } from 'lucide-react'
@@ -6,6 +7,7 @@ import { extractApiErrorMessage } from '../services/api'
 import { engagementService } from '../services/engagementService'
 
 export function ProfilePage() {
+  const { t } = useLanguage()
   const { user, refreshUser } = useAuth()
   const [fullName, setFullName] = useState(user?.full_name || '')
   const [phone, setPhone] = useState(user?.phone || '')
@@ -30,9 +32,9 @@ export function ProfilePage() {
         whatsapp_phone: whatsappPhone.trim() || null,
       })
       await refreshUser()
-      setSuccess('Your profile has been updated.')
+      setSuccess(t('Your profile has been updated.'))
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update profile.'))
+      setError(extractApiErrorMessage(err, t('Failed to update profile.')))
     } finally {
       setIsSaving(false)
     }
@@ -42,11 +44,9 @@ export function ProfilePage() {
     <main className="catalog-page">
       <div className="container max-w-2xl space-y-5">
         <section className="space-y-1">
-          <span className="eyebrow">Account Settings</span>
-          <h1 className="text-3xl font-bold text-slate-900 m-0">Profile Management</h1>
-          <p className="text-slate-600 m-0">
-            Update your display name and contact phone numbers.
-          </p>
+          <span className="eyebrow">{t("Account Settings")}</span>
+          <h1 className="text-3xl font-bold text-slate-900 m-0">{t("Profile Management")}</h1>
+          <p className="text-slate-600 m-0">{t("Update your display name and contact phone numbers.")}</p>
         </section>
 
         <section className="panel-card space-y-4">
@@ -54,7 +54,7 @@ export function ProfilePage() {
             <UserCircle2 size={36} className="text-[#0f766e]" />
             <div>
               <div className="font-bold text-slate-900">{user.full_name}</div>
-              <div className="text-xs text-slate-500">{user.email} · Role: {user.role}</div>
+              <div className="text-xs text-slate-500">{user.email} · {t('Role')}: {t(user.role)}</div>
             </div>
           </div>
 
@@ -73,7 +73,7 @@ export function ProfilePage() {
 
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div className="field-group">
-              <label htmlFor="prof-name">Full name</label>
+              <label htmlFor="prof-name">{t("Full name")}</label>
               <input
                 id="prof-name"
                 type="text"
@@ -86,7 +86,7 @@ export function ProfilePage() {
             </div>
 
             <div className="field-group">
-              <label htmlFor="prof-email">Email address (read-only)</label>
+              <label htmlFor="prof-email">{t("Email address (read-only)")}</label>
               <input
                 id="prof-email"
                 type="email"
@@ -98,13 +98,13 @@ export function ProfilePage() {
 
             <div className="field-group">
               <label htmlFor="prof-phone">
-                {user.role === 'owner' ? 'Mobile number' : 'Phone number'}
+                {user.role === 'owner' ? t('Mobile number') : t('Phone number')}
               </label>
               <input
                 id="prof-phone"
                 type="tel"
                 className="form-control"
-                placeholder="+94 77 123 4567"
+                placeholder={t("+94 77 123 4567")}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 required={user.role === 'owner'}
@@ -114,35 +114,29 @@ export function ProfilePage() {
             {user.role === 'owner' && (
               <>
                 <div className="field-group">
-                  <label htmlFor="prof-secondary-phone">
-                    Secondary number (optional)
-                  </label>
+                  <label htmlFor="prof-secondary-phone">{t("Secondary number (optional)")}</label>
                   <input
                     id="prof-secondary-phone"
                     type="tel"
                     className="form-control"
-                    placeholder="+94 77 987 6543"
+                    placeholder={t("+94 77 987 6543")}
                     value={secondaryPhone}
                     onChange={(e) => setSecondaryPhone(e.target.value)}
                   />
                 </div>
                 <div className="field-group">
-                  <label htmlFor="prof-whatsapp-phone">
-                    WhatsApp number (optional)
-                  </label>
+                  <label htmlFor="prof-whatsapp-phone">{t("WhatsApp number (optional)")}</label>
                   <input
                     id="prof-whatsapp-phone"
                     type="tel"
                     className="form-control"
-                    placeholder="+94 77 123 4567"
+                    placeholder={t("+94 77 123 4567")}
                     value={whatsappPhone}
                     onChange={(e) => setWhatsappPhone(e.target.value)}
                     disabled={!phone.trim()}
                   />
                   {!phone.trim() && (
-                    <span className="field-hint">
-                      Enter a mobile number first to add WhatsApp.
-                    </span>
+                    <span className="field-hint">{t("Enter a mobile number first to add WhatsApp.")}</span>
                   )}
                 </div>
               </>
@@ -151,7 +145,7 @@ export function ProfilePage() {
             <div className="flex justify-end">
               <button type="submit" className="btn btn-primary btn-sm" disabled={isSaving}>
                 <Save size={15} />
-                {isSaving ? 'Saving...' : 'Save Changes'}
+                {t(isSaving ? 'Saving...' : 'Save Changes')}
               </button>
             </div>
           </form>

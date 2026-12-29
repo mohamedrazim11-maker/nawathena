@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 
@@ -23,6 +24,7 @@ export function LocationPickerMap({
   onChange,
   height = 260,
 }: LocationPickerMapProps) {
+  const { t } = useLanguage()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markerRef = useRef<L.Marker | null>(null)
@@ -97,10 +99,10 @@ export function LocationPickerMap({
         ref={containerRef}
         className="leaflet-map-canvas"
         style={{ height: `${height}px` }}
-        aria-label="Pick property coordinates on OpenStreetMap"
+        aria-label={t("Pick property coordinates on OpenStreetMap")}
       />
       <div className="map-legend">
-        <span>Click anywhere on the map or drag the pin to set exact property coordinates.</span>
+        <span>{t("Click anywhere on the map or drag the pin to set exact property coordinates.")}</span>
       </div>
     </div>
   )

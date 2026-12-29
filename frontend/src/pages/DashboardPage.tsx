@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -25,6 +26,7 @@ const ROLE_TITLES: Record<UserRole, string> = {
 }
 
 export function DashboardPage() {
+  const { t } = useLanguage()
   const { user } = useAuth()
   const [portalStatus, setPortalStatus] = useState<RolePortalResponse | null>(null)
   const [portalError, setPortalError] = useState<string | null>(null)
@@ -53,7 +55,7 @@ export function DashboardPage() {
       })
       .catch((err) => {
         if (active) {
-          setPortalError(extractApiErrorMessage(err, 'Failed to verify role access.'))
+          setPortalError(extractApiErrorMessage(err, t('Failed to verify role access.')))
         }
       })
 
@@ -68,7 +70,7 @@ export function DashboardPage() {
         })
         .catch((err) => {
           if (active) {
-            setAdminError(extractApiErrorMessage(err, 'Unable to load users list.'))
+            setAdminError(extractApiErrorMessage(err, t('Unable to load users list.')))
           }
         })
     }
@@ -76,7 +78,7 @@ export function DashboardPage() {
     return () => {
       active = false
     }
-  }, [user])
+  }, [user, t])
 
   if (!user) {
     return null
@@ -103,7 +105,7 @@ export function DashboardPage() {
       setNewPhone('')
       setNewPassword('')
     } catch (err) {
-      setAdminError(extractApiErrorMessage(err, 'Failed to create user account.'))
+      setAdminError(extractApiErrorMessage(err, t('Failed to create user account.')))
     } finally {
       setIsCreatingUser(false)
     }
@@ -114,47 +116,46 @@ export function DashboardPage() {
       <div className="container dashboard-stack">
         <section className="dashboard-banner">
           <div>
-            <span className="eyebrow">Authenticated Session</span>
-            <h1>{ROLE_TITLES[user.role]}</h1>
-            <p>
-              Signed in as <strong>{user.full_name}</strong> ({user.email})
+            <span className="eyebrow">{t("Authenticated Session")}</span>
+            <h1>{t(ROLE_TITLES[user.role])}</h1>
+            <p>{t("Signed in as")}<strong>{user.full_name}</strong> ({user.email})
             </p>
           </div>
           <span className={`role-pill role-pill--${user.role}`}>
             <ShieldCheck size={15} />
-            {user.role.toUpperCase()}
+            {t(user.role)}
           </span>
         </section>
 
         <div className="dashboard-grid">
           <section className="panel-card">
-            <h2>Account Profile</h2>
+            <h2>{t("Account Profile")}</h2>
             <dl className="profile-list">
               <div>
-                <dt>Full name</dt>
+                <dt>{t("Full name")}</dt>
                 <dd>{user.full_name}</dd>
               </div>
               <div>
-                <dt>Email</dt>
+                <dt>{t("Email")}</dt>
                 <dd className="inline-meta">
                   <Mail size={15} /> {user.email}
                 </dd>
               </div>
               <div>
-                <dt>Phone</dt>
+                <dt>{t("Phone")}</dt>
                 <dd className="inline-meta">
-                  <Phone size={15} /> {user.phone || 'Not provided'}
+                  <Phone size={15} /> {user.phone || t('Not provided')}
                 </dd>
               </div>
               <div>
-                <dt>Account status</dt>
-                <dd>{user.is_active ? 'Active' : 'Inactive'}</dd>
+                <dt>{t("Account status")}</dt>
+                <dd>{user.is_active ? t('Active') : t('Inactive')}</dd>
               </div>
             </dl>
           </section>
 
           <section className="panel-card">
-            <h2>Backend JWT &amp; RBAC Status</h2>
+            <h2>{t("Backend JWT & RBAC Status")}</h2>
             {portalStatus && (
               <div className="alert alert-success">
                 <CheckCircle2 size={18} />
@@ -169,21 +170,18 @@ export function DashboardPage() {
             )}
             <p className="panel-hint">
               Your session is authenticated with a Bearer JWT token verified against{' '}
-              <code>/api/v1/auth/me</code> and your role-specific endpoint.
+              <code>{t("/api/v1/auth/me")}</code> and your role-specific endpoint.
             </p>
 
             <div className="dashboard-quick-links">
               <Link to="/properties" className="btn btn-secondary btn-sm">
-                <Compass size={16} /> Browse Properties
-              </Link>
+                <Compass size={16} />{t("Browse Properties")}</Link>
               {user.role === 'owner' && (
                 <>
                   <Link to="/my-properties" className="btn btn-primary btn-sm">
-                    <Building2 size={16} /> Manage My Properties
-                  </Link>
+                    <Building2 size={16} />{t("Manage My Properties")}</Link>
                   <Link to="/properties/new" className="btn btn-ghost btn-sm">
-                    <Plus size={16} /> Add Listing
-                  </Link>
+                    <Plus size={16} />{t("Add Listing")}</Link>
                 </>
               )}
             </div>
@@ -194,8 +192,7 @@ export function DashboardPage() {
           <section className="panel-card">
             <div className="panel-header">
               <h2>
-                <Users size={20} /> User Provisioning &amp; Directory
-              </h2>
+                <Users size={20} />{t("User Provisioning & Directory")}</h2>
               <span className="count-badge">{adminUsers.length} users</span>
             </div>
 
@@ -215,39 +212,39 @@ export function DashboardPage() {
             <form className="admin-create-form" onSubmit={handleAdminCreateUser}>
               <input
                 type="text"
-                placeholder="Full name"
+                placeholder={t("Full name")}
                 value={newFullName}
                 onChange={(e) => setNewFullName(e.target.value)}
                 required
               />
               <input
                 type="email"
-                placeholder="Email address"
+                placeholder={t("Email address")}
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
                 required
               />
               <input
                 type="tel"
-                placeholder="Phone (optional)"
+                placeholder={t("Phone (optional)")}
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
               />
               <input
                 type="password"
-                placeholder="Strong password"
+                placeholder={t("Strong password")}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
               />
               <select
-                aria-label="User role"
+                aria-label={t("User role")}
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value as UserRole)}
               >
-                <option value="admin">Admin</option>
-                <option value="owner">Property Owner</option>
-                <option value="customer">Customer</option>
+                <option value="admin">{t("Admin")}</option>
+                <option value="owner">{t("Property Owner")}</option>
+                <option value="customer">{t("Customer")}</option>
               </select>
               <button
                 type="submit"
@@ -255,7 +252,7 @@ export function DashboardPage() {
                 disabled={isCreatingUser}
               >
                 <UserPlus size={16} />
-                {isCreatingUser ? 'Creating...' : 'Create user'}
+                {t(isCreatingUser ? 'Creating...' : 'Create user')}
               </button>
             </form>
 
@@ -263,10 +260,10 @@ export function DashboardPage() {
               <table className="users-table">
                 <thead>
                   <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Status</th>
+                    <th>{t("Name")}</th>
+                    <th>{t("Email")}</th>
+                    <th>{t("Role")}</th>
+                    <th>{t("Status")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -276,10 +273,10 @@ export function DashboardPage() {
                       <td>{entry.email}</td>
                       <td>
                         <span className={`role-pill role-pill--${entry.role}`}>
-                          {entry.role}
+                          {t(entry.role)}
                         </span>
                       </td>
-                      <td>{entry.is_active ? 'Active' : 'Inactive'}</td>
+                      <td>{entry.is_active ? t('Active') : t('Inactive')}</td>
                     </tr>
                   ))}
                 </tbody>

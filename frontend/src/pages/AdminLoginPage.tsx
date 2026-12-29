@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, Eye, EyeOff, Lock, LogIn, ShieldCheck, UserRound } from 'lucide-react'
@@ -10,6 +11,7 @@ interface LocationState {
 }
 
 export function AdminLoginPage() {
+  const { t } = useLanguage()
   const { user, isLoading: isAuthLoading, loginAdmin } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -30,7 +32,7 @@ export function AdminLoginPage() {
     return (
       <div className="page-loading" role="status">
         <div className="spinner" aria-hidden="true" />
-        <p>Checking administrator session...</p>
+        <p>{t("Checking administrator session...")}</p>
       </div>
     )
   }
@@ -47,7 +49,7 @@ export function AdminLoginPage() {
       await loginAdmin({ username: username.trim(), password })
       navigate(redirectTarget, { replace: true })
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Unable to sign in to the admin portal.'))
+      setError(extractApiErrorMessage(err, t('Unable to sign in to the admin portal.')))
     } finally {
       setIsSubmitting(false)
     }
@@ -57,20 +59,20 @@ export function AdminLoginPage() {
     <main className="auth-page">
       <section className="auth-shell container">
         <aside className="auth-aside">
-          <span className="eyebrow">Nawathena Administration</span>
-          <h1>Administrator sign in</h1>
-          <p>Sign in with an administrator account to manage the Nawathena platform.</p>
+          <span className="eyebrow">{t("Nawathena Administration")}</span>
+          <h1>{t("Administrator sign in")}</h1>
+          <p>{t("Sign in with an administrator account to manage the Nawathena platform.")}</p>
           <ul className="auth-benefits">
-            <li>Manage owner and customer profiles</li>
-            <li>Review property listings and reports</li>
-            <li>Monitor platform subscriptions</li>
+            <li>{t("Manage owner and customer profiles")}</li>
+            <li>{t("Review property listings and reports")}</li>
+            <li>{t("Monitor platform subscriptions")}</li>
           </ul>
         </aside>
 
         <div className="auth-card">
           <div className="auth-card-header">
-            <h2><ShieldCheck size={20} /> Admin Portal</h2>
-            <p>This sign-in is restricted to administrator accounts.</p>
+            <h2><ShieldCheck size={20} />{' ' }{t("Admin Portal")}</h2>
+            <p>{t("This sign-in is restricted to administrator accounts.")}</p>
           </div>
 
           {error && (
@@ -82,7 +84,7 @@ export function AdminLoginPage() {
 
           <form className="auth-form" onSubmit={handleSubmit}>
             <div className="field-group">
-              <label htmlFor="admin-login-username">Username</label>
+              <label htmlFor="admin-login-username">{t("Username")}</label>
               <div className="input-wrapper">
                 <UserRound size={18} className="input-icon" aria-hidden="true" />
                 <input
@@ -90,7 +92,7 @@ export function AdminLoginPage() {
                   name="username"
                   type="text"
                   autoComplete="username"
-                  placeholder="Enter username"
+                  placeholder={t("Enter username")}
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
                   required
@@ -99,7 +101,7 @@ export function AdminLoginPage() {
             </div>
 
             <div className="field-group">
-              <label htmlFor="admin-login-password">Password</label>
+              <label htmlFor="admin-login-password">{t("Password")}</label>
               <div className="input-wrapper">
                 <Lock size={18} className="input-icon" aria-hidden="true" />
                 <input
@@ -107,7 +109,7 @@ export function AdminLoginPage() {
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
-                  placeholder="Enter administrator password"
+                  placeholder={t("Enter administrator password")}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   required
@@ -116,7 +118,7 @@ export function AdminLoginPage() {
                   type="button"
                   className="password-toggle"
                   onClick={() => setShowPassword((previous) => !previous)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('Hide password') : t('Show password')}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -125,12 +127,12 @@ export function AdminLoginPage() {
 
             <button type="submit" className="btn btn-primary btn-full" disabled={isSubmitting}>
               <LogIn size={18} />
-              {isSubmitting ? 'Signing in...' : 'Sign in to admin portal'}
+              {t(isSubmitting ? 'Signing in...' : 'Sign in to admin portal')}
             </button>
           </form>
 
           <p className="auth-footer">
-            <Link to="/">Return to Nawathena</Link>
+            <Link to="/">{t("Return to Nawathena")}</Link>
           </p>
         </div>
       </section>

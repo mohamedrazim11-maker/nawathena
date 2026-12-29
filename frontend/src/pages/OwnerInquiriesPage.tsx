@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import { AlertCircle, ArrowLeft, Mail, MessageSquare, Phone } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -8,6 +9,7 @@ import type { Inquiry, InquiryStatus } from '../types/engagement'
 const STATUS_OPTIONS: InquiryStatus[] = ['new', 'read', 'replied', 'archived']
 
 export function OwnerInquiriesPage() {
+  const { t } = useLanguage()
   const [inquiries, setInquiries] = useState<Inquiry[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [busyId, setBusyId] = useState<number | null>(null)
@@ -24,7 +26,7 @@ export function OwnerInquiriesPage() {
         }
       })
       .catch((err) => {
-        if (active) setError(extractApiErrorMessage(err, 'Unable to load received inquiries.'))
+        if (active) setError(extractApiErrorMessage(err, t('Unable to load received inquiries.')))
       })
       .finally(() => {
         if (active) setIsLoading(false)
@@ -32,7 +34,7 @@ export function OwnerInquiriesPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [t])
 
   const handleStatusChange = async (inquiryId: number, status: InquiryStatus) => {
     setBusyId(inquiryId)
@@ -43,7 +45,7 @@ export function OwnerInquiriesPage() {
         prev.map((item) => (item.id === updated.id ? updated : item)),
       )
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update inquiry status.'))
+      setError(extractApiErrorMessage(err, t('Failed to update inquiry status.')))
     } finally {
       setBusyId(null)
     }
@@ -53,14 +55,13 @@ export function OwnerInquiriesPage() {
     <main className="catalog-page">
       <div className="container catalog-stack">
         <Link to="/owner/dashboard" className="back-link">
-          <ArrowLeft size={16} /> Back to Owner Dashboard
-        </Link>
+          <ArrowLeft size={16} />{t("Back to Owner Dashboard")}</Link>
 
         <section className="catalog-header">
           <div>
-            <span className="eyebrow">Owner Portal</span>
-            <h1>Customer Inquiries</h1>
-            <p>Review inquiries submitted for your property listings and update their status.</p>
+            <span className="eyebrow">{t("Owner Portal")}</span>
+            <h1>{t("Customer Inquiries")}</h1>
+            <p>{t("Review inquiries submitted for your property listings and update their status.")}</p>
           </div>
           <span className="count-badge">{inquiries.length} inquiries</span>
         </section>
@@ -75,13 +76,13 @@ export function OwnerInquiriesPage() {
         {isLoading ? (
           <div className="page-loading" role="status">
             <div className="spinner" aria-hidden="true" />
-            <p>Loading received inquiries...</p>
+            <p>{t("Loading received inquiries...")}</p>
           </div>
         ) : inquiries.length === 0 ? (
           <section className="empty-state">
             <MessageSquare size={32} aria-hidden="true" />
-            <h2>No customer inquiries yet</h2>
-            <p>When seekers contact you from your property pages, their inquiries will appear here.</p>
+            <h2>{t("No customer inquiries yet")}</h2>
+            <p>{t("When seekers contact you from your property pages, their inquiries will appear here.")}</p>
           </section>
         ) : (
           <div className="space-y-3">
@@ -95,16 +96,13 @@ export function OwnerInquiriesPage() {
                     >
                       {inq.property?.title || `Property #${inq.property_id}`}
                     </Link>
-                    <div className="text-xs text-slate-500">
-                      From <strong>{inq.sender_name}</strong> ·{' '}
+                    <div className="text-xs text-slate-500">{t("From")}<strong>{inq.sender_name}</strong> ·{' '}
                       {new Date(inq.created_at).toLocaleString()}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <label htmlFor={`inq-status-${inq.id}`} className="text-xs font-semibold text-slate-600">
-                      Status:
-                    </label>
+                    <label htmlFor={`inq-status-${inq.id}`} className="text-xs font-semibold text-slate-600">{t("Status:")}</label>
                     <select
                       id={`inq-status-${inq.id}`}
                       className="form-control h-9 text-sm w-36"
@@ -116,7 +114,7 @@ export function OwnerInquiriesPage() {
                     >
                       {STATUS_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
-                          {opt.toUpperCase()}
+                          {t(opt)}
                         </option>
                       ))}
                     </select>

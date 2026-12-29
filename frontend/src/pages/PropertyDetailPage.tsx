@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -47,6 +48,7 @@ const CONTACT_METHOD_LABELS: Record<ContactMethod, string> = {
 }
 
 export function PropertyDetailPage() {
+  const { t } = useLanguage()
   const { id } = useParams<{ id: string }>()
   const { user, isAuthenticated } = useAuth()
   const { isFavourite, toggleFavourite } = useFavourites()
@@ -107,7 +109,7 @@ export function PropertyDetailPage() {
       })
       .catch((err) => {
         if (active) {
-          setError(extractApiErrorMessage(err, 'Unable to load property details.'))
+          setError(extractApiErrorMessage(err, t('Unable to load property details.')))
         }
       })
       .finally(() => {
@@ -124,7 +126,7 @@ export function PropertyDetailPage() {
     return () => {
       active = false
     }
-  }, [id])
+  }, [id, t])
 
   useEffect(() => {
     if (!property) return
@@ -205,7 +207,7 @@ export function PropertyDetailPage() {
       )
       setProperty(updated)
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update availability.'))
+      setError(extractApiErrorMessage(err, t('Failed to update availability.')))
     } finally {
       setIsBusy(false)
     }
@@ -224,7 +226,7 @@ export function PropertyDetailPage() {
       await propertyService.deleteProperty(property.id)
       navigate('/owner/dashboard', { replace: true })
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to delete property listing.'))
+      setError(extractApiErrorMessage(err, t('Failed to delete property listing.')))
       setIsBusy(false)
     }
   }
@@ -253,7 +255,7 @@ export function PropertyDetailPage() {
       setInquiryMessage('')
     } catch (err) {
       setInquiryError(
-        extractApiErrorMessage(err, 'Unable to send inquiry. Please check your message and phone number.'),
+        extractApiErrorMessage(err, t('Unable to send inquiry. Please check your message and phone number.')),
       )
     } finally {
       setIsSendingInquiry(false)
@@ -269,7 +271,7 @@ export function PropertyDetailPage() {
       window.location.assign(contact.url)
     } catch (err) {
       setContactError(
-        extractApiErrorMessage(err, 'Unable to start contact with the property owner.'),
+        extractApiErrorMessage(err, t('Unable to start contact with the property owner.')),
       )
     } finally {
       setIsStartingContact(false)
@@ -294,11 +296,11 @@ export function PropertyDetailPage() {
         reason: reportReason,
         details: reportDetails.trim() || undefined,
       })
-      setReportStatusMsg('Thank you. Your report has been submitted for admin review.')
+      setReportStatusMsg(t('Thank you. Your report has been submitted for admin review.'))
       setReportDetails('')
       setShowReportForm(false)
     } catch (err) {
-      setReportStatusMsg(extractApiErrorMessage(err, 'Failed to submit report.'))
+      setReportStatusMsg(extractApiErrorMessage(err, t('Failed to submit report.')))
     }
   }
 
@@ -306,7 +308,7 @@ export function PropertyDetailPage() {
     return (
       <div className="page-loading" role="status">
         <div className="spinner" aria-hidden="true" />
-        <p>Loading property details...</p>
+        <p>{t("Loading property details...")}</p>
       </div>
     )
   }
@@ -316,8 +318,7 @@ export function PropertyDetailPage() {
       <main className="catalog-page">
         <div className="container catalog-stack">
           <Link to="/properties" className="back-link">
-            <ArrowLeft size={16} /> Back to properties
-          </Link>
+            <ArrowLeft size={16} />{t("Back to properties")}</Link>
           <div className="alert alert-error" role="alert">
             <AlertCircle size={18} />
             <span>{error}</span>
@@ -344,8 +345,7 @@ export function PropertyDetailPage() {
         <div className="detail-nav-row">
           <div className="detail-nav-links">
             <Link to="/properties" className="back-link">
-              <ArrowLeft size={16} /> Back to all properties
-            </Link>
+              <ArrowLeft size={16} />{t("Back to all properties")}</Link>
             <Link
               to={`/properties?town=${encodeURIComponent(property.town)}`}
               className="back-link"
@@ -369,7 +369,7 @@ export function PropertyDetailPage() {
                   }}
                 >
                   <Heart size={15} fill={saved ? 'currentColor' : 'none'} />
-                  {saved ? 'Saved' : 'Save Favourite'}
+                  {saved ? t('Saved') : t('Save Favourite')}
                 </button>
                 {isAuthenticated && (
                   <button
@@ -377,8 +377,7 @@ export function PropertyDetailPage() {
                     className="btn btn-ghost btn-sm"
                     onClick={() => setShowReportForm((prev) => !prev)}
                   >
-                    <Flag size={15} /> Report
-                  </button>
+                    <Flag size={15} />{t("Report")}</button>
                 )}
               </>
             )}
@@ -393,28 +392,24 @@ export function PropertyDetailPage() {
                 >
                   {property.is_available ? (
                     <>
-                      <ToggleRight size={16} /> Mark Unavailable
-                    </>
+                      <ToggleRight size={16} />{t("Mark Unavailable")}</>
                   ) : (
                     <>
-                      <ToggleLeft size={16} /> Mark Available
-                    </>
+                      <ToggleLeft size={16} />{t("Mark Available")}</>
                   )}
                 </button>
                 <Link
                   to={`/properties/${property.id}/edit`}
                   className="btn btn-secondary btn-sm"
                 >
-                  <Pencil size={15} /> Edit Listing
-                </Link>
+                  <Pencil size={15} />{t("Edit Listing")}</Link>
                 <button
                   type="button"
                   className="btn btn-danger btn-sm"
                   onClick={handleDelete}
                   disabled={isBusy}
                 >
-                  <Trash2 size={15} /> Delete
-                </button>
+                  <Trash2 size={15} />{t("Delete")}</button>
               </>
             )}
           </div>
@@ -436,22 +431,22 @@ export function PropertyDetailPage() {
 
         {showReportForm && (
           <form className="panel-card space-y-3" onSubmit={handleSubmitReport}>
-            <h2 className="text-base font-bold m-0">Report this listing</h2>
+            <h2 className="text-base font-bold m-0">{t("Report this listing")}</h2>
             <div className="grid gap-3 md:grid-cols-2">
               <select
                 className="form-control"
                 value={reportReason}
                 onChange={(e) => setReportReason(e.target.value)}
               >
-                <option value="Misleading information">Misleading information</option>
-                <option value="Incorrect rental price">Incorrect rental price</option>
-                <option value="Property already rented">Property already rented</option>
-                <option value="Inappropriate or duplicate listing">Inappropriate or duplicate listing</option>
+                <option value="Misleading information">{t("Misleading information")}</option>
+                <option value="Incorrect rental price">{t("Incorrect rental price")}</option>
+                <option value="Property already rented">{t("Property already rented")}</option>
+                <option value="Inappropriate or duplicate listing">{t("Inappropriate or duplicate listing")}</option>
               </select>
               <input
                 type="text"
                 className="form-control"
-                placeholder="Additional details (optional)"
+                placeholder={t("Additional details (optional)")}
                 value={reportDetails}
                 onChange={(e) => setReportDetails(e.target.value)}
               />
@@ -464,15 +459,13 @@ export function PropertyDetailPage() {
               >
                 Cancel
               </button>
-              <button type="submit" className="btn btn-danger btn-sm">
-                Submit Report
-              </button>
+              <button type="submit" className="btn btn-danger btn-sm">{t("Submit Report")}</button>
             </div>
           </form>
         )}
 
         {property.images.length > 0 && activeImage && (
-          <section className="gallery-card" aria-label="Property gallery">
+          <section className="gallery-card" aria-label={t("Property gallery")}>
             <div className="gallery-main">
               <img src={activeImage.image_url} alt={property.title} />
               <span className="photo-count-pill">
@@ -504,7 +497,7 @@ export function PropertyDetailPage() {
         <section className="detail-hero-card">
           <div className="property-card-top">
             <span className="type-badge">
-              {ACCOMMODATION_TYPE_LABELS[property.accommodation_type]}
+              {t(ACCOMMODATION_TYPE_LABELS[property.accommodation_type])}
             </span>
             <span
               className={`availability-badge ${
@@ -513,12 +506,10 @@ export function PropertyDetailPage() {
             >
               {property.is_available ? (
                 <>
-                  <CheckCircle2 size={14} /> Available now
-                </>
+                  <CheckCircle2 size={14} />{t("Available now")}</>
               ) : (
                 <>
-                  <XCircle size={14} /> Currently unavailable
-                </>
+                  <XCircle size={14} />{t("Currently unavailable")}</>
               )}
             </span>
           </div>
@@ -534,24 +525,24 @@ export function PropertyDetailPage() {
 
           <div className="detail-pricing-row">
             <div>
-              <small>Monthly rent</small>
+              <small>{t("Monthly rent")}</small>
               <strong>{formatLkr(property.monthly_rent)}</strong>
             </div>
             <div>
-              <small>Security deposit</small>
+              <small>{t("Security deposit")}</small>
               <strong>
                 {property.security_deposit !== null
                   ? formatLkr(property.security_deposit)
-                  : 'Not specified'}
+                  : t('Not specified')}
               </strong>
             </div>
             <div>
-              <small>Max occupants</small>
+              <small>{t("Max occupants")}</small>
               <strong className="inline-meta">
                 <Users size={16} />{' '}
                 {property.max_occupants !== null
-                  ? `${property.max_occupants} ${property.max_occupants === 1 ? 'person' : 'people'}`
-                  : 'Flexible'}
+                  ? `${property.max_occupants} ${t(property.max_occupants === 1 ? 'person' : 'people')}`
+                  : t('Flexible')}
               </strong>
             </div>
           </div>
@@ -559,12 +550,12 @@ export function PropertyDetailPage() {
 
         <div className="dashboard-grid">
           <section className="panel-card">
-            <h2>Description &amp; Facilities</h2>
+            <h2>{t("Description & Facilities")}</h2>
             <p className="detail-description">
-              {property.description || 'No additional description provided.'}
+              {property.description || t('No additional description provided.')}
             </p>
 
-            <h3 className="subhead">Available facilities</h3>
+            <h3 className="subhead">{t("Available facilities")}</h3>
             {property.facilities.length > 0 ? (
               <ul className="facility-chips">
                 {property.facilities.map((facility) => (
@@ -572,27 +563,27 @@ export function PropertyDetailPage() {
                 ))}
               </ul>
             ) : (
-              <p className="panel-hint">No facilities listed yet.</p>
+              <p className="panel-hint">{t("No facilities listed yet.")}</p>
             )}
           </section>
 
           <section className="panel-card">
-            <h2>Location &amp; Owner Contact</h2>
+            <h2>{t("Location & Owner Contact")}</h2>
             <dl className="profile-list">
               <div>
-                <dt>District</dt>
+                <dt>{t("District")}</dt>
                 <dd>{property.district}</dd>
               </div>
               <div>
-                <dt>Town / Area</dt>
+                <dt>{t("Town / Area")}</dt>
                 <dd>{property.town}</dd>
               </div>
               <div>
-                <dt>Street address</dt>
+                <dt>{t("Street address")}</dt>
                 <dd>{property.address}</dd>
               </div>
               <div>
-                <dt>Coordinates</dt>
+                <dt>{t("Coordinates")}</dt>
                 <dd>
                   {property.latitude.toFixed(4)}, {property.longitude.toFixed(4)}
                 </dd>
@@ -600,13 +591,13 @@ export function PropertyDetailPage() {
               {property.owner && (
                 <>
                   <div>
-                    <dt>Property owner</dt>
+                    <dt>{t("Property owner")}</dt>
                     <dd className="inline-meta">
                       <UserIcon size={15} /> {property.owner.full_name}
                     </dd>
                   </div>
                   <div>
-                    <dt>Contact</dt>
+                    <dt>{t("Contact")}</dt>
                     <dd className="flex flex-col items-start gap-2">
                       <button
                         type="button"
@@ -616,13 +607,13 @@ export function PropertyDetailPage() {
                       >
                         <Phone size={15} />
                         {isStartingContact
-                          ? 'Connecting...'
+                          ? t('Connecting...')
                           : ownerContactMethods.length
-                            ? 'Contact owner'
-                            : 'No contact number provided'}
+                            ? t('Contact owner')
+                            : t('No contact number provided')}
                       </button>
                       {showContactOptions && (
-                        <div className="flex flex-wrap gap-2" aria-label="Choose contact method">
+                        <div className="flex flex-wrap gap-2" aria-label={t("Choose contact method")}>
                           {ownerContactMethods.map((method) => (
                             <button
                               key={method}
@@ -636,7 +627,7 @@ export function PropertyDetailPage() {
                               ) : (
                                 <Phone size={15} />
                               )}
-                              {CONTACT_METHOD_LABELS[method]}
+                              {t(CONTACT_METHOD_LABELS[method])}
                             </button>
                           ))}
                         </div>
@@ -657,14 +648,10 @@ export function PropertyDetailPage() {
         {!isOwner && (
           <section className="panel-card">
             <h2>
-              <MessageSquare size={19} /> Send Inquiry to Property Owner
-            </h2>
+              <MessageSquare size={19} />{t("Send Inquiry to Property Owner")}</h2>
             {!isAuthenticated ? (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <p className="panel-hint m-0">
-                  Sign in as a customer to message the property owner and track your
-                  inquiry history securely.
-                </p>
+                <p className="panel-hint m-0">{t("Sign in as a customer to message the property owner and track your inquiry history securely.")}</p>
                 <Link
                   to="/login"
                   state={{ from: { pathname: `/properties/${property.id}` } }}
@@ -689,24 +676,24 @@ export function PropertyDetailPage() {
                 )}
                 <div className="grid gap-3 md:grid-cols-3">
                   <div className="field-group">
-                    <label htmlFor="inq-phone">Contact phone</label>
+                    <label htmlFor="inq-phone">{t("Contact phone")}</label>
                     <input
                       id="inq-phone"
                       type="tel"
                       className="form-control"
-                      placeholder="+94 77 123 4567"
+                      placeholder={t("+94 77 123 4567")}
                       value={inquiryPhone}
                       onChange={(e) => setInquiryPhone(e.target.value)}
                       required
                     />
                   </div>
                   <div className="field-group md:col-span-2">
-                    <label htmlFor="inq-msg">Your message</label>
+                    <label htmlFor="inq-msg">{t("Your message")}</label>
                     <input
                       id="inq-msg"
                       type="text"
                       className="form-control"
-                      placeholder="Ask about availability, viewing times, or monthly utilities..."
+                      placeholder={t("Ask about availability, viewing times, or monthly utilities...")}
                       value={inquiryMessage}
                       onChange={(e) => setInquiryMessage(e.target.value)}
                       minLength={5}
@@ -721,7 +708,7 @@ export function PropertyDetailPage() {
                     disabled={isSendingInquiry}
                   >
                     <Send size={15} />
-                    {isSendingInquiry ? 'Sending...' : 'Send Inquiry'}
+                    {t(isSendingInquiry ? 'Sending...' : 'Send Inquiry')}
                   </button>
                 </div>
               </form>
@@ -732,13 +719,12 @@ export function PropertyDetailPage() {
         <section className="panel-card map-comparison-section">
           <div className="panel-header">
             <h2>
-              <Navigation size={19} /> Map Location &amp; Landmark Distance
-            </h2>
+              <Navigation size={19} />{t("Map Location & Landmark Distance")}</h2>
           </div>
 
           <div className="landmark-check-controls">
             <select
-              aria-label="Landmark category"
+              aria-label={t("Landmark category")}
               value={landmarkCategory}
               onChange={(e) => {
                 setLandmarkCategory(e.target.value as LandmarkCategory | '')
@@ -746,16 +732,16 @@ export function PropertyDetailPage() {
                 setDistanceComparison(null)
               }}
             >
-              <option value="">All landmark types</option>
+              <option value="">{t("All landmark types")}</option>
               {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {t(opt.label)}
                 </option>
               ))}
             </select>
 
             <select
-              aria-label="Select landmark to measure distance"
+              aria-label={t("Select landmark to measure distance")}
               value={selectedLandmarkId}
               onChange={(e) => {
                 const val = e.target.value
@@ -767,31 +753,29 @@ export function PropertyDetailPage() {
                 }
               }}
             >
-              <option value="">
-                Select a university, hospital, workplace, station, or bus terminal...
-              </option>
+              <option value="">{t("Select a university, hospital, workplace, station, or bus terminal...")}</option>
               {filteredLandmarks.map((lm) => (
                 <option key={lm.id} value={lm.id}>
-                  {lm.name} ({LANDMARK_CATEGORY_LABELS[lm.category]} · {lm.district})
+                  {lm.name} ({t(LANDMARK_CATEGORY_LABELS[lm.category])} · {lm.district})
                 </option>
               ))}
             </select>
 
             <select
-              aria-label="Travel mode"
+              aria-label={t("Travel mode")}
               value={routeProfile}
               onChange={(e) => {
                 setRouteProfile(e.target.value as 'driving' | 'walking')
                 if (selectedLandmarkId) setIsLoadingDistance(true)
               }}
             >
-              <option value="driving">Driving route</option>
-              <option value="walking">Walking route</option>
+              <option value="driving">{t("Driving route")}</option>
+              <option value="walking">{t("Walking route")}</option>
             </select>
           </div>
 
           {isLoadingDistance && (
-            <p className="panel-hint">Calculating PostGIS &amp; OpenStreetMap distances...</p>
+            <p className="panel-hint">{t("Calculating PostGIS & OpenStreetMap distances...")}</p>
           )}
 
           {distanceComparison && selectedLandmark && (
@@ -799,7 +783,7 @@ export function PropertyDetailPage() {
               <div className="distance-card distance-card--straight">
                 <div className="distance-card-title">
                   <Compass size={17} />
-                  <span>Straight-Line Distance</span>
+                  <span>{t("Straight-Line Distance")}</span>
                 </div>
                 <strong>
                   {distanceComparison.straight_line_distance_km.toFixed(2)} km
@@ -819,14 +803,14 @@ export function PropertyDetailPage() {
                   {distanceComparison.route_available &&
                   distanceComparison.route_distance_km !== null
                     ? `${distanceComparison.route_distance_km.toFixed(2)} km`
-                    : 'Unavailable'}
+                    : t('Unavailable')}
                 </strong>
                 <small>
                   {distanceComparison.route_available &&
                   distanceComparison.route_duration_minutes !== null
                     ? `Estimated ${distanceComparison.route_duration_minutes} min via OpenStreetMap roads. Shown as solid teal line.`
                     : distanceComparison.message ||
-                      'Road route could not be fetched right now.'}
+                      t('Road route could not be fetched right now.')}
                 </small>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, ArrowLeft, CheckCircle2, Pencil, UserPlus, Users } from 'lucide-react'
@@ -10,6 +11,7 @@ import type { AdminUserUpdatePayload } from '../types/engagement'
 import type { User, UserRole } from '../types/auth'
 
 export function AdminUsersPage() {
+  const { t } = useLanguage()
   const { user: currentAdmin } = useAuth()
   const [users, setUsers] = useState<User[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -34,7 +36,7 @@ export function AdminUsersPage() {
         if (active) setUsers(data)
       })
       .catch((err) => {
-        if (active) setError(extractApiErrorMessage(err, 'Unable to load users.'))
+        if (active) setError(extractApiErrorMessage(err, t('Unable to load users.')))
       })
       .finally(() => {
         if (active) setIsLoading(false)
@@ -42,7 +44,7 @@ export function AdminUsersPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [t])
 
   const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -64,7 +66,7 @@ export function AdminUsersPage() {
       setPhone('')
       setPassword('')
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to create user.'))
+      setError(extractApiErrorMessage(err, t('Failed to create user.')))
     } finally {
       setIsCreating(false)
     }
@@ -78,7 +80,7 @@ export function AdminUsersPage() {
       })
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)))
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update user status.'))
+      setError(extractApiErrorMessage(err, t('Failed to update user status.')))
     }
   }
 
@@ -90,7 +92,7 @@ export function AdminUsersPage() {
       })
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)))
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update verification status.'))
+      setError(extractApiErrorMessage(err, t('Failed to update verification status.')))
     }
   }
 
@@ -124,7 +126,7 @@ export function AdminUsersPage() {
       setSuccess(`Updated profile for ${updated.email}.`)
       setEditingUser(null)
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update user profile.'))
+      setError(extractApiErrorMessage(err, t('Failed to update user profile.')))
     } finally {
       setIsSavingProfile(false)
     }
@@ -134,14 +136,13 @@ export function AdminUsersPage() {
     <main className="catalog-page">
       <div className="container catalog-stack">
         <Link to="/adminNawathen" className="back-link">
-          <ArrowLeft size={16} /> Back to Admin Dashboard
-        </Link>
+          <ArrowLeft size={16} />{t("Back to Admin Dashboard")}</Link>
 
         <section className="catalog-header">
           <div>
-            <span className="eyebrow">Administrator Console</span>
-            <h1>User Management</h1>
-            <p>Provision accounts, verify property owners, and manage account status.</p>
+            <span className="eyebrow">{t("Administrator Console")}</span>
+            <h1>{t("User Management")}</h1>
+            <p>{t("Provision accounts, verify property owners, and manage account status.")}</p>
           </div>
           <span className="count-badge">{users.length} users</span>
         </section>
@@ -160,46 +161,46 @@ export function AdminUsersPage() {
         )}
 
         <section className="panel-card space-y-3">
-          <h2><UserPlus size={18} /> Provision New User</h2>
+          <h2><UserPlus size={18} />{' ' }{t("Provision New User")}</h2>
           <form className="admin-create-form" onSubmit={handleCreate}>
             <input
               type="text"
-              placeholder="Full name"
+              placeholder={t("Full name")}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
             />
             <input
               type="email"
-              placeholder="Email address"
+              placeholder={t("Email address")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
             <input
               type="tel"
-              placeholder="Phone (optional)"
+              placeholder={t("Phone (optional)")}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
             />
             <input
               type="password"
-              placeholder="Strong password"
+              placeholder={t("Strong password")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
             <select
-              aria-label="User role"
+              aria-label={t("User role")}
               value={role}
               onChange={(e) => setRole(e.target.value as UserRole)}
             >
-              <option value="owner">Property Owner</option>
-              <option value="customer">Customer</option>
-              <option value="admin">Admin</option>
+              <option value="owner">{t("Property Owner")}</option>
+              <option value="customer">{t("Customer")}</option>
+              <option value="admin">{t("Admin")}</option>
             </select>
             <button type="submit" className="btn btn-primary btn-sm" disabled={isCreating}>
-              {isCreating ? 'Creating...' : 'Create user'}
+              {t(isCreating ? 'Creating...' : 'Create user')}
             </button>
           </form>
         </section>
@@ -207,7 +208,7 @@ export function AdminUsersPage() {
         {editingUser && (
           <section className="panel-card space-y-3">
             <div className="panel-header">
-              <h2><Pencil size={18} /> Edit {editingUser.role} profile</h2>
+              <h2><Pencil size={18} />{t('Edit')} {t(editingUser.role)} {t('profile')}</h2>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -218,53 +219,53 @@ export function AdminUsersPage() {
             </div>
             <form className="admin-create-form" onSubmit={handleProfileSave}>
               <input
-                aria-label="Full name"
-                placeholder="Full name"
+                aria-label={t("Full name")}
+                placeholder={t("Full name")}
                 value={profileDraft.full_name ?? ''}
                 onChange={(event) => setProfileDraft((prev) => ({ ...prev, full_name: event.target.value }))}
                 required
               />
               <input
-                aria-label="Email address"
+                aria-label={t("Email address")}
                 type="email"
-                placeholder="Email address"
+                placeholder={t("Email address")}
                 value={profileDraft.email ?? ''}
                 onChange={(event) => setProfileDraft((prev) => ({ ...prev, email: event.target.value }))}
                 required
               />
               <input
-                aria-label="Mobile number"
+                aria-label={t("Mobile number")}
                 type="tel"
-                placeholder="Mobile number"
+                placeholder={t("Mobile number")}
                 value={profileDraft.phone ?? ''}
                 onChange={(event) => setProfileDraft((prev) => ({ ...prev, phone: event.target.value || null }))}
                 required={profileDraft.role === 'owner'}
               />
               <input
-                aria-label="Secondary phone number"
+                aria-label={t("Secondary phone number")}
                 type="tel"
-                placeholder="Secondary phone (optional)"
+                placeholder={t("Secondary phone (optional)")}
                 value={profileDraft.secondary_phone ?? ''}
                 onChange={(event) => setProfileDraft((prev) => ({ ...prev, secondary_phone: event.target.value || null }))}
               />
               <input
-                aria-label="WhatsApp number"
+                aria-label={t("WhatsApp number")}
                 type="tel"
-                placeholder="WhatsApp (optional)"
+                placeholder={t("WhatsApp (optional)")}
                 value={profileDraft.whatsapp_phone ?? ''}
                 onChange={(event) => setProfileDraft((prev) => ({ ...prev, whatsapp_phone: event.target.value || null }))}
               />
               <select
-                aria-label="Profile role"
+                aria-label={t("Profile role")}
                 value={profileDraft.role ?? editingUser.role}
                 onChange={(event) => setProfileDraft((prev) => ({ ...prev, role: event.target.value as UserRole }))}
               >
-                <option value="owner">Property Owner</option>
-                <option value="customer">Customer</option>
-                <option value="admin">Admin</option>
+                <option value="owner">{t("Property Owner")}</option>
+                <option value="customer">{t("Customer")}</option>
+                <option value="admin">{t("Admin")}</option>
               </select>
               <button type="submit" className="btn btn-primary btn-sm" disabled={isSavingProfile}>
-                {isSavingProfile ? 'Saving...' : 'Save profile'}
+                {t(isSavingProfile ? 'Saving...' : 'Save profile')}
               </button>
             </form>
           </section>
@@ -272,26 +273,26 @@ export function AdminUsersPage() {
 
         <section className="panel-card">
           <div className="panel-header">
-            <h2><Users size={18} /> Registered Users</h2>
+            <h2><Users size={18} />{' ' }{t("Registered Users")}</h2>
           </div>
 
           {isLoading ? (
             <div className="page-loading" role="status">
               <div className="spinner" aria-hidden="true" />
-              <p>Loading users...</p>
+              <p>{t("Loading users...")}</p>
             </div>
           ) : (
             <div className="users-table-wrap">
               <table className="users-table">
                 <thead>
                   <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Verified</th>
-                    <th>Status</th>
-                    <th>Phone</th>
-                    <th>Actions</th>
+                    <th>{t("Name")}</th>
+                    <th>{t("Email")}</th>
+                    <th>{t("Role")}</th>
+                    <th>{t("Verified")}</th>
+                    <th>{t("Status")}</th>
+                    <th>{t("Phone")}</th>
+                    <th>{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -300,10 +301,10 @@ export function AdminUsersPage() {
                       <td className="font-semibold">{entry.full_name}</td>
                       <td>{entry.email}</td>
                       <td>
-                        <span className={`role-pill role-pill--${entry.role}`}>{entry.role}</span>
+                        <span className={`role-pill role-pill--${entry.role}`}>{t(entry.role)}</span>
                       </td>
-                      <td>{entry.is_verified ? 'Verified' : 'Unverified'}</td>
-                      <td>{entry.is_active ? 'Active' : 'Deactivated'}</td>
+                      <td>{entry.is_verified ? t('Verified') : t('Unverified')}</td>
+                      <td>{entry.is_active ? t('Active') : t('Deactivated')}</td>
                       <td>{entry.phone || '—'}</td>
                       <td>
                         <div className="flex flex-wrap gap-1.5">
@@ -312,14 +313,13 @@ export function AdminUsersPage() {
                             className="btn btn-ghost btn-sm"
                             onClick={() => beginProfileEdit(entry)}
                           >
-                            <Pencil size={14} /> Edit profile
-                          </button>
+                            <Pencil size={14} />{t("Edit profile")}</button>
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
                             onClick={() => handleToggleVerified(entry)}
                           >
-                            {entry.is_verified ? 'Unverify' : 'Verify'}
+                            {entry.is_verified ? t('Unverify') : t('Verify')}
                           </button>
                           {entry.id !== currentAdmin?.id && (
                             <button
@@ -327,7 +327,7 @@ export function AdminUsersPage() {
                               className="btn btn-secondary btn-sm"
                               onClick={() => handleToggleActive(entry)}
                             >
-                              {entry.is_active ? 'Deactivate' : 'Activate'}
+                              {entry.is_active ? t('Deactivate') : t('Activate')}
                             </button>
                           )}
                         </div>

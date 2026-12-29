@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { Navigate, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAuth } from '../context/authContextValue'
@@ -12,6 +13,7 @@ export function ProtectedRoute({
   children,
   allowedRoles,
 }: ProtectedRouteProps) {
+  const { t } = useLanguage()
   const { user, isAuthenticated, isLoading } = useAuth()
   const location = useLocation()
 
@@ -19,7 +21,7 @@ export function ProtectedRoute({
     return (
       <div className="page-loading" role="status" aria-live="polite">
         <div className="spinner" aria-hidden="true" />
-        <p>Verifying your session...</p>
+        <p>{t("Verifying your session...")}</p>
       </div>
     )
   }

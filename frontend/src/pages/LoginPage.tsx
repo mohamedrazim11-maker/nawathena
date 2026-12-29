@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, Eye, EyeOff, Lock, LogIn, Mail } from 'lucide-react'
@@ -10,6 +11,7 @@ interface LocationState {
 }
 
 export function LoginPage() {
+  const { t } = useLanguage()
   const { isAuthenticated, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -32,7 +34,7 @@ export function LoginPage() {
 
     const trimmedEmail = email.trim().toLowerCase()
     if (!trimmedEmail || !password) {
-      setError('Please enter both your email address and password.')
+      setError(t('Please enter both your email address and password.'))
       return
     }
 
@@ -41,7 +43,7 @@ export function LoginPage() {
       await login({ email: trimmedEmail, password })
       navigate(redirectTarget, { replace: true })
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Unable to sign in. Check your credentials.'))
+      setError(extractApiErrorMessage(err, t('Unable to sign in. Check your credentials.')))
     } finally {
       setIsSubmitting(false)
     }
@@ -51,22 +53,19 @@ export function LoginPage() {
     <main className="auth-page">
       <section className="auth-shell container">
         <aside className="auth-aside">
-          <span className="eyebrow">Welcome back</span>
-          <h1>Sign in to Nawathena</h1>
-          <p>
-            Access your saved places or manage your property listings using your
-            registered email and password.
-          </p>
+          <span className="eyebrow">{t("Welcome back")}</span>
+          <h1>{t("Sign in to Nawathena")}</h1>
+          <p>{t("Access your saved places or manage your property listings using your registered email and password.")}</p>
           <ul className="auth-benefits">
-            <li>Customers: Manage saved favourites and property inquiries</li>
-            <li>Property Owners: Create listings, upload photos, track leads</li>
+            <li>{t("Customers: Manage saved favourites and property inquiries")}</li>
+            <li>{t("Property Owners: Create listings, upload photos, track leads")}</li>
           </ul>
         </aside>
 
         <div className="auth-card">
           <div className="auth-card-header">
-            <h2>Account Sign In</h2>
-            <p>Enter your credentials to continue.</p>
+            <h2>{t("Account Sign In")}</h2>
+            <p>{t("Enter your credentials to continue.")}</p>
           </div>
 
           {error && (
@@ -78,7 +77,7 @@ export function LoginPage() {
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             <div className="field-group">
-              <label htmlFor="login-email">Email address</label>
+              <label htmlFor="login-email">{t("Email address")}</label>
               <div className="input-wrapper">
                 <Mail size={18} className="input-icon" aria-hidden="true" />
                 <input
@@ -86,7 +85,7 @@ export function LoginPage() {
                   name="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="you@example.com"
+                  placeholder={t("you@example.com")}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -95,7 +94,7 @@ export function LoginPage() {
             </div>
 
             <div className="field-group">
-              <label htmlFor="login-password">Password</label>
+              <label htmlFor="login-password">{t("Password")}</label>
               <div className="input-wrapper">
                 <Lock size={18} className="input-icon" aria-hidden="true" />
                 <input
@@ -103,7 +102,7 @@ export function LoginPage() {
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
-                  placeholder="Enter your password"
+                  placeholder={t("Enter your password")}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -112,7 +111,7 @@ export function LoginPage() {
                   type="button"
                   className="password-toggle"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('Hide password') : t('Show password')}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -125,15 +124,13 @@ export function LoginPage() {
               disabled={isSubmitting}
             >
               <LogIn size={18} />
-              {isSubmitting ? 'Signing in...' : 'Sign in'}
+              {t(isSubmitting ? 'Signing in...' : 'Sign in')}
             </button>
           </form>
 
-          <p className="auth-footer">
-            New to Nawathena? <Link to="/register">Create an account</Link>
+          <p className="auth-footer">{t("New to Nawathena?")}<Link to="/register">{t('Create an account')}</Link>
           </p>
-          <p className="auth-footer">
-            Administrator? <Link to="/adminNawathen/login">Sign in to the admin portal</Link>
+          <p className="auth-footer">{t("Administrator?")}<Link to="/adminNawathen/login">{t('Sign in to the admin portal')}</Link>
           </p>
         </div>
       </section>

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -36,6 +37,7 @@ export function PropertyCard({
   isBusy = false,
   variant = 'default',
 }: PropertyCardProps) {
+  const { t } = useLanguage()
   const { isAuthenticated, user } = useAuth()
   const { isFavourite, toggleFavourite } = useFavourites()
   const navigate = useNavigate()
@@ -83,13 +85,13 @@ export function PropertyCard({
             className={`nw-card-fav ${saved ? 'is-saved' : ''}`}
             onClick={handleToggleFavourite}
             disabled={favPending}
-            aria-label={saved ? 'Remove from favourites' : 'Save to favourites'}
+            aria-label={saved ? t('Remove from favourites') : t('Save to favourites')}
           >
             <Heart size={18} fill={saved ? 'currentColor' : 'none'} />
           </button>
         )}
         <span className={`availability-badge nw-card-status ${property.is_available ? 'is-available' : 'is-unavailable'}`}>
-          {property.is_available ? 'Available' : 'Unavailable'}
+          {property.is_available ? t('Available') : t('Unavailable')}
         </span>
         <div className="nw-card-body">
           <div>
@@ -101,7 +103,7 @@ export function PropertyCard({
           </div>
           <div className="nw-card-price">
             <strong>{formatLkr(property.monthly_rent)}</strong>
-            <span>/ month</span>
+            <span>{t("/ month")}</span>
           </div>
         </div>
         <ul className="nw-card-meta">
@@ -144,8 +146,8 @@ export function PropertyCard({
               }`}
             onClick={handleToggleFavourite}
             disabled={favPending}
-            aria-label={saved ? 'Remove from favourites' : 'Save to favourites'}
-            title={saved ? 'Remove from favourites' : 'Save to favourites'}
+            aria-label={saved ? t('Remove from favourites') : t('Save to favourites')}
+            title={saved ? t('Remove from favourites') : t('Save to favourites')}
           >
             <Heart size={16} fill={saved ? 'currentColor' : 'none'} />
           </button>
@@ -154,7 +156,7 @@ export function PropertyCard({
 
       <div className="property-card-top">
         <span className="type-badge">
-          {ACCOMMODATION_TYPE_LABELS[property.accommodation_type]}
+          {t(ACCOMMODATION_TYPE_LABELS[property.accommodation_type])}
         </span>
         <span
           className={`availability-badge ${property.is_available ? 'is-available' : 'is-unavailable'
@@ -162,12 +164,10 @@ export function PropertyCard({
         >
           {property.is_available ? (
             <>
-              <CheckCircle2 size={14} /> Available
-            </>
+              <CheckCircle2 size={14} />{t("Available")}</>
           ) : (
             <>
-              <XCircle size={14} /> Unavailable
-            </>
+              <XCircle size={14} />{t("Unavailable")}</>
           )}
         </span>
       </div>
@@ -178,7 +178,7 @@ export function PropertyCard({
 
       <p className="property-card-price">
         <strong>{formatLkr(property.monthly_rent)}</strong>
-        <span> / month</span>
+        <span>{' ' }{t("/ month")}</span>
       </p>
 
       <p className="property-card-location">
@@ -204,7 +204,7 @@ export function PropertyCard({
       )}
 
       {property.facilities.length > 0 && (
-        <ul className="facility-chips" aria-label="Facilities">
+        <ul className="facility-chips" aria-label={t("Facilities")}>
           {visibleFacilities.map((facility) => (
             <li key={facility}>{facility}</li>
           ))}
@@ -221,9 +221,7 @@ export function PropertyCard({
           )}
         </div>
 
-        <Link to={`/properties/${property.id}`} className="btn btn-secondary btn-sm">
-          View details
-          <ArrowRight size={15} />
+        <Link to={`/properties/${property.id}`} className="btn btn-secondary btn-sm">{t("View details")}<ArrowRight size={15} />
         </Link>
       </div>
 
@@ -237,12 +235,10 @@ export function PropertyCard({
           >
             {property.is_available ? (
               <>
-                <ToggleRight size={16} /> Mark Unavailable
-              </>
+                <ToggleRight size={16} />{t("Mark Unavailable")}</>
             ) : (
               <>
-                <ToggleLeft size={16} /> Mark Available
-              </>
+                <ToggleLeft size={16} />{t("Mark Available")}</>
             )}
           </button>
 
@@ -250,8 +246,7 @@ export function PropertyCard({
             to={`/properties/${property.id}/edit`}
             className="btn btn-secondary btn-sm"
           >
-            <Pencil size={15} /> Edit
-          </Link>
+            <Pencil size={15} />{t("Edit")}</Link>
 
           <button
             type="button"
@@ -259,8 +254,7 @@ export function PropertyCard({
             onClick={() => onDelete?.(property)}
             disabled={isBusy}
           >
-            <Trash2 size={15} /> Delete
-          </button>
+            <Trash2 size={15} />{t("Delete")}</button>
         </div>
       )}
     </article>

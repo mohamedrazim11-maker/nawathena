@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import { AlertCircle, ArrowLeft, CheckCircle2, CreditCard } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -7,6 +8,7 @@ import type { Subscription, SubscriptionStatus } from '../types/engagement'
 import { formatLkr } from '../types/property'
 
 export function AdminSubscriptionsPage() {
+  const { t } = useLanguage()
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | ''>('')
   const [isLoading, setIsLoading] = useState(true)
@@ -24,7 +26,7 @@ export function AdminSubscriptionsPage() {
         }
       })
       .catch((err) => {
-        if (active) setError(extractApiErrorMessage(err, 'Unable to load subscriptions.'))
+        if (active) setError(extractApiErrorMessage(err, t('Unable to load subscriptions.')))
       })
       .finally(() => {
         if (active) setIsLoading(false)
@@ -32,7 +34,7 @@ export function AdminSubscriptionsPage() {
     return () => {
       active = false
     }
-  }, [statusFilter])
+  }, [statusFilter, t])
 
   const handleStatusChange = async (
     subId: number,
@@ -50,7 +52,7 @@ export function AdminSubscriptionsPage() {
         prev.map((item) => (item.id === updated.id ? updated : item)),
       )
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to update subscription status.'))
+      setError(extractApiErrorMessage(err, t('Failed to update subscription status.')))
     } finally {
       setBusyId(null)
     }
@@ -60,26 +62,25 @@ export function AdminSubscriptionsPage() {
     <main className="catalog-page">
       <div className="container catalog-stack">
         <Link to="/adminNawathen" className="back-link">
-          <ArrowLeft size={16} /> Back to Admin Dashboard
-        </Link>
+          <ArrowLeft size={16} />{t("Back to Admin Dashboard")}</Link>
 
         <section className="catalog-header">
           <div>
-            <span className="eyebrow">Administrator Console</span>
-            <h1>Subscription Monitoring</h1>
-            <p>Monitor free trials, LKR 200/month standard plans, pending payments, and expired listings.</p>
+            <span className="eyebrow">{t("Administrator Console")}</span>
+            <h1>{t("Subscription Monitoring")}</h1>
+            <p>{t("Monitor free trials, LKR 200/month standard plans, pending payments, and expired listings.")}</p>
           </div>
           <select
-            aria-label="Filter subscriptions by status"
+            aria-label={t("Filter subscriptions by status")}
             className="form-control sm:w-56"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as SubscriptionStatus | '')}
           >
-            <option value="">All statuses</option>
-            <option value="active">Active / Trial</option>
-            <option value="pending_payment">Pending Payment</option>
-            <option value="expired">Expired</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="">{t("All statuses")}</option>
+            <option value="active">{t("Active / Trial")}</option>
+            <option value="pending_payment">{t("Pending Payment")}</option>
+            <option value="expired">{t("Expired")}</option>
+            <option value="cancelled">{t("Cancelled")}</option>
           </select>
         </section>
 
@@ -92,27 +93,27 @@ export function AdminSubscriptionsPage() {
 
         <section className="panel-card">
           <div className="panel-header">
-            <h2><CreditCard size={18} /> All Property Subscriptions</h2>
+            <h2><CreditCard size={18} />{' ' }{t("All Property Subscriptions")}</h2>
             <span className="count-badge">{subscriptions.length} records</span>
           </div>
 
           {isLoading ? (
             <div className="page-loading" role="status">
               <div className="spinner" aria-hidden="true" />
-              <p>Loading subscriptions...</p>
+              <p>{t("Loading subscriptions...")}</p>
             </div>
           ) : (
             <div className="users-table-wrap">
               <table className="users-table">
                 <thead>
                   <tr>
-                    <th>Property</th>
-                    <th>Owner</th>
-                    <th>Plan</th>
-                    <th>Status</th>
-                    <th>Amount</th>
-                    <th>Start / Expiry</th>
-                    <th>Actions</th>
+                    <th>{t("Property")}</th>
+                    <th>{t("Owner")}</th>
+                    <th>{t("Plan")}</th>
+                    <th>{t("Status")}</th>
+                    <th>{t("Amount")}</th>
+                    <th>{t("Start / Expiry")}</th>
+                    <th>{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -127,7 +128,7 @@ export function AdminSubscriptionsPage() {
                       <td className="capitalize">{sub.plan_type.replace('_', ' ')}</td>
                       <td>
                         <span className="role-pill role-pill--owner">
-                          {sub.display_status.replace('_', ' ')}
+                          {t(sub.display_status.replace('_', ' '))}
                         </span>
                       </td>
                       <td>{formatLkr(sub.amount_lkr)}</td>
@@ -144,8 +145,7 @@ export function AdminSubscriptionsPage() {
                               disabled={busyId === sub.id}
                               onClick={() => handleStatusChange(sub.id, 'active')}
                             >
-                              <CheckCircle2 size={14} /> Confirm Paid
-                            </button>
+                              <CheckCircle2 size={14} />{t("Confirm Paid")}</button>
                           )}
                           {sub.status !== 'expired' && (
                             <button

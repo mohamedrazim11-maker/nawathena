@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, ArrowLeft, Plus, Save, X } from 'lucide-react'
@@ -20,6 +21,7 @@ import type {
 } from '../types/property'
 
 export function PropertyFormPage() {
+  const { t } = useLanguage()
   const { id } = useParams<{ id: string }>()
   const isEditMode = Boolean(id)
   const { user } = useAuth()
@@ -84,7 +86,7 @@ export function PropertyFormPage() {
       .catch((err) => {
         if (active) {
           setOwnershipError(
-            extractApiErrorMessage(err, 'Unable to load property for editing.'),
+            extractApiErrorMessage(err, t('Unable to load property for editing.')),
           )
         }
       })
@@ -95,7 +97,7 @@ export function PropertyFormPage() {
     return () => {
       active = false
     }
-  }, [id, user])
+  }, [id, user, t])
 
   const handleDistrictChange = (selectedDistrict: string) => {
     setDistrict(selectedDistrict)
@@ -129,7 +131,7 @@ export function PropertyFormPage() {
 
     const parsedRent = Number(monthlyRent)
     if (!Number.isFinite(parsedRent) || parsedRent <= 0) {
-      setSubmitError('Monthly rent must be a positive amount in LKR.')
+      setSubmitError(t('Monthly rent must be a positive amount in LKR.'))
       return
     }
 
@@ -143,7 +145,7 @@ export function PropertyFormPage() {
       parsedLng < -180 ||
       parsedLng > 180
     ) {
-      setSubmitError('Please enter valid latitude (-90..90) and longitude (-180..180).')
+      setSubmitError(t('Please enter valid latitude (-90..90) and longitude (-180..180).'))
       return
     }
 
@@ -184,7 +186,7 @@ export function PropertyFormPage() {
       navigate(`/properties/${saved.id}`, { replace: true })
     } catch (err) {
       setSubmitError(
-        extractApiErrorMessage(err, 'Failed to save property listing.'),
+        extractApiErrorMessage(err, t('Failed to save property listing.')),
       )
     } finally {
       setIsSubmitting(false)
@@ -195,7 +197,7 @@ export function PropertyFormPage() {
     return (
       <div className="page-loading" role="status">
         <div className="spinner" aria-hidden="true" />
-        <p>Loading listing editor...</p>
+        <p>{t("Loading listing editor...")}</p>
       </div>
     )
   }
@@ -205,8 +207,7 @@ export function PropertyFormPage() {
       <main className="catalog-page">
         <div className="container catalog-stack">
           <Link to="/my-properties" className="back-link">
-            <ArrowLeft size={16} /> Back to My Properties
-          </Link>
+            <ArrowLeft size={16} />{t("Back to My Properties")}</Link>
           <div className="alert alert-error" role="alert">
             <AlertCircle size={18} />
             <span>{ownershipError}</span>
@@ -220,21 +221,17 @@ export function PropertyFormPage() {
     <main className="catalog-page">
       <div className="container form-page-shell">
         <Link to="/my-properties" className="back-link">
-          <ArrowLeft size={16} /> Back to My Properties
-        </Link>
+          <ArrowLeft size={16} />{t("Back to My Properties")}</Link>
 
         <section className="panel-card">
           <div className="auth-card-header">
             <span className="eyebrow">
-              {isEditMode ? 'Edit Listing' : 'New Listing'}
+              {t(isEditMode ? 'Edit Listing' : 'New Listing')}
             </span>
             <h1>
-              {isEditMode ? 'Update Property Details' : 'Publish a New Property'}
+              {t(isEditMode ? 'Update Property Details' : 'Publish a New Property')}
             </h1>
-            <p>
-              Provide clear rental pricing, accommodation category, address, and
-              facilities so seekers can find your property easily.
-            </p>
+            <p>{t("Provide clear rental pricing, accommodation category, address, and facilities so seekers can find your property easily.")}</p>
           </div>
 
           {submitError && (
@@ -246,12 +243,12 @@ export function PropertyFormPage() {
 
           <form className="property-form" onSubmit={handleSubmit}>
             <div className="field-group">
-              <label htmlFor="prop-title">Listing title</label>
+              <label htmlFor="prop-title">{t("Listing title")}</label>
               <input
                 id="prop-title"
                 className="form-control"
                 type="text"
-                placeholder="e.g., Spacious Student Boarding Room near University of Moratuwa"
+                placeholder={t("e.g., Spacious Student Boarding Room near University of Moratuwa")}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 minLength={3}
@@ -262,7 +259,7 @@ export function PropertyFormPage() {
 
             <div className="field-row">
               <div className="field-group">
-                <label htmlFor="prop-type">Accommodation type</label>
+                <label htmlFor="prop-type">{t("Accommodation type")}</label>
                 <select
                   id="prop-type"
                   className="form-control"
@@ -273,21 +270,21 @@ export function PropertyFormPage() {
                 >
                   {ACCOMMODATION_TYPE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                      {t(opt.label)}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div className="field-group">
-                <label htmlFor="prop-occupants">Max occupants (optional)</label>
+                <label htmlFor="prop-occupants">{t("Max occupants (optional)")}</label>
                 <input
                   id="prop-occupants"
                   className="form-control"
                   type="number"
                   min={1}
                   max={100}
-                  placeholder="e.g., 2"
+                  placeholder={t("e.g., 2")}
                   value={maxOccupants}
                   onChange={(e) => setMaxOccupants(e.target.value)}
                 />
@@ -296,14 +293,14 @@ export function PropertyFormPage() {
 
             <div className="field-row">
               <div className="field-group">
-                <label htmlFor="prop-rent">Monthly rental price (LKR)</label>
+                <label htmlFor="prop-rent">{t("Monthly rental price (LKR)")}</label>
                 <input
                   id="prop-rent"
                   className="form-control"
                   type="number"
                   min={1}
                   step="0.01"
-                  placeholder="e.g., 22000"
+                  placeholder={t("e.g., 22000")}
                   value={monthlyRent}
                   onChange={(e) => setMonthlyRent(e.target.value)}
                   required
@@ -311,14 +308,14 @@ export function PropertyFormPage() {
               </div>
 
               <div className="field-group">
-                <label htmlFor="prop-deposit">Security deposit (LKR, optional)</label>
+                <label htmlFor="prop-deposit">{t("Security deposit (LKR, optional)")}</label>
                 <input
                   id="prop-deposit"
                   className="form-control"
                   type="number"
                   min={0}
                   step="0.01"
-                  placeholder="e.g., 22000"
+                  placeholder={t("e.g., 22000")}
                   value={securityDeposit}
                   onChange={(e) => setSecurityDeposit(e.target.value)}
                 />
@@ -327,7 +324,7 @@ export function PropertyFormPage() {
 
             <div className="field-row">
               <div className="field-group">
-                <label htmlFor="prop-district">District</label>
+                <label htmlFor="prop-district">{t("District")}</label>
                 <select
                   id="prop-district"
                   className="form-control"
@@ -343,12 +340,12 @@ export function PropertyFormPage() {
               </div>
 
               <div className="field-group">
-                <label htmlFor="prop-town">Town / Suburb</label>
+                <label htmlFor="prop-town">{t("Town / Suburb")}</label>
                 <input
                   id="prop-town"
                   className="form-control"
                   type="text"
-                  placeholder="e.g., Katubedda"
+                  placeholder={t("e.g., Katubedda")}
                   value={town}
                   onChange={(e) => setTown(e.target.value)}
                   required
@@ -357,12 +354,12 @@ export function PropertyFormPage() {
             </div>
 
             <div className="field-group">
-              <label htmlFor="prop-address">Street address</label>
+              <label htmlFor="prop-address">{t("Street address")}</label>
               <input
                 id="prop-address"
                 className="form-control"
                 type="text"
-                placeholder="e.g., 42 Galle Road, Katubedda, Moratuwa"
+                placeholder={t("e.g., 42 Galle Road, Katubedda, Moratuwa")}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 required
@@ -371,7 +368,7 @@ export function PropertyFormPage() {
 
             <div className="field-row">
               <div className="field-group">
-                <label htmlFor="prop-lat">Latitude</label>
+                <label htmlFor="prop-lat">{t("Latitude")}</label>
                 <input
                   id="prop-lat"
                   className="form-control"
@@ -384,7 +381,7 @@ export function PropertyFormPage() {
               </div>
 
               <div className="field-group">
-                <label htmlFor="prop-lng">Longitude</label>
+                <label htmlFor="prop-lng">{t("Longitude")}</label>
                 <input
                   id="prop-lng"
                   className="form-control"
@@ -407,7 +404,7 @@ export function PropertyFormPage() {
             />
 
             <div className="field-group">
-              <label>Facilities</label>
+              <label>{t("Facilities")}</label>
               <div className="facility-picker">
                 {COMMON_FACILITIES.map((facility) => {
                   const selected = facilities.some(
@@ -430,7 +427,7 @@ export function PropertyFormPage() {
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="Add custom facility (e.g., Solar Power)"
+                  placeholder={t("Add custom facility (e.g., Solar Power)")}
                   value={customFacility}
                   onChange={(e) => setCustomFacility(e.target.value)}
                   onKeyDown={(e) => {
@@ -445,12 +442,11 @@ export function PropertyFormPage() {
                   className="btn btn-secondary btn-sm"
                   onClick={handleAddCustomFacility}
                 >
-                  <Plus size={15} /> Add
-                </button>
+                  <Plus size={15} />{t("Add")}</button>
               </div>
 
               {facilities.length > 0 && (
-                <ul className="facility-chips" aria-label="Selected facilities">
+                <ul className="facility-chips" aria-label={t("Selected facilities")}>
                   {facilities.map((facility) => (
                     <li key={facility} className="facility-chip-removable">
                       <span>{facility}</span>
@@ -468,12 +464,12 @@ export function PropertyFormPage() {
             </div>
 
             <div className="field-group">
-              <label htmlFor="prop-description">Description</label>
+              <label htmlFor="prop-description">{t("Description")}</label>
               <textarea
                 id="prop-description"
                 className="form-control form-textarea"
                 rows={4}
-                placeholder="Describe room rules, distance to nearby landmarks, utility billing, and surroundings..."
+                placeholder={t("Describe room rules, distance to nearby landmarks, utility billing, and surroundings...")}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
@@ -493,13 +489,11 @@ export function PropertyFormPage() {
                 checked={isAvailable}
                 onChange={(e) => setIsAvailable(e.target.checked)}
               />
-              <span>This property is currently available for rent</span>
+              <span>{t("This property is currently available for rent")}</span>
             </label>
 
             <div className="form-submit-row">
-              <Link to="/my-properties" className="btn btn-ghost">
-                Cancel
-              </Link>
+              <Link to="/my-properties" className="btn btn-ghost">{t("Cancel")}</Link>
               <button
                 type="submit"
                 className="btn btn-primary"
@@ -510,7 +504,7 @@ export function PropertyFormPage() {
                   ? 'Saving...'
                   : isEditMode
                     ? 'Save changes'
-                    : 'Publish listing'}
+                    : t('Publish listing')}
               </button>
             </div>
           </form>

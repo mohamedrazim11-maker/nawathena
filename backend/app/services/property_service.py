@@ -269,6 +269,16 @@ def get_search_filter_metadata(db: Session) -> dict:
         .all()
     )
 
+    town_rows = db.execute(
+        select(Property.district, Property.town)
+        .where(public_filter)
+        .distinct()
+        .order_by(Property.district.asc(), Property.town.asc())
+    ).all()
+    towns_by_district: dict[str, list[str]] = {}
+    for district, town in town_rows:
+        towns_by_district.setdefault(district, []).append(town)
+
     facility_rows = (
         db.execute(select(Property.facilities).where(public_filter)).scalars().all()
     )
@@ -288,6 +298,7 @@ def get_search_filter_metadata(db: Session) -> dict:
     return {
         "towns": towns,
         "districts": districts,
+        "towns_by_district": towns_by_district,
         "facilities": sorted(facilities_map.values(), key=str.lower),
         "min_rent": min_rent,
         "max_rent": max_rent,
