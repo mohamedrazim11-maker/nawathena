@@ -22,7 +22,7 @@ export function AdminLoginPage() {
       ? requestedPath
       : '/adminNawathen'
 
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,7 +46,7 @@ export function AdminLoginPage() {
     setError(null)
     setIsSubmitting(true)
     try {
-      await loginAdmin({ username: username.trim(), password })
+      await loginAdmin({ email: email.trim(), password })
       navigate(redirectTarget, { replace: true })
     } catch (err) {
       setError(extractApiErrorMessage(err, t('Unable to sign in to the admin portal.')))
@@ -84,17 +84,17 @@ export function AdminLoginPage() {
 
           <form className="auth-form" onSubmit={handleSubmit}>
             <div className="field-group">
-              <label htmlFor="admin-login-username">{t("Username")}</label>
+              <label htmlFor="admin-login-email">{t("Email")}</label>
               <div className="input-wrapper">
                 <UserRound size={18} className="input-icon" aria-hidden="true" />
                 <input
-                  id="admin-login-username"
-                  name="username"
-                  type="text"
+                  id="admin-login-email"
+                  name="email"
+                  type="email"
                   autoComplete="username"
-                  placeholder={t("Enter username")}
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder={t("Enter administrator email")}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
                   required
                 />
               </div>

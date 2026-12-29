@@ -1,9 +1,9 @@
 import { createContext, useContext } from 'react'
 
 export interface FavouritesContextValue {
-  favouriteIds: number[]
-  isFavourite: (propertyId: number) => boolean
-  toggleFavourite: (propertyId: number) => Promise<boolean>
+  favouriteIds: string[]
+  isFavourite: (propertyId: string) => boolean
+  toggleFavourite: (propertyId: string) => Promise<boolean>
   refreshFavourites: () => Promise<void>
 }
 

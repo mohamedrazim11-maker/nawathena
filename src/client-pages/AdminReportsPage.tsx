@@ -11,7 +11,7 @@ export function AdminReportsPage() {
   const [reports, setReports] = useState<PropertyReport[]>([])
   const [statusFilter, setStatusFilter] = useState<ReportStatus | ''>('')
   const [isLoading, setIsLoading] = useState(true)
-  const [busyId, setBusyId] = useState<number | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function AdminReportsPage() {
   }, [statusFilter, t])
 
   const handleResolve = async (
-    reportId: number,
+    reportId: string,
     nextStatus: ReportStatus,
     rejectListing = false,
   ) => {

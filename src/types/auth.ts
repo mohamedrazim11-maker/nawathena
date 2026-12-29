@@ -3,7 +3,7 @@ export type UserRole = 'customer' | 'owner' | 'admin'
 export type PublicRegistrationRole = 'customer' | 'owner'
 
 export interface User {
-  id: number
+  id: string
   full_name: string
   email: string
   phone: string | null
@@ -16,11 +16,15 @@ export interface User {
   updated_at: string
 }
 
-export interface AuthTokenResponse {
-  access_token: string
-  token_type: string
-  expires_in: number
-  user: User
+export interface AuthSessionResponse {
+  user: User | null
+  session: {
+    access_token: string
+    refresh_token: string
+    expires_at?: number
+  } | null
+  needsEmailConfirmation: boolean
+  message?: string
 }
 
 export interface LoginPayload {
@@ -29,7 +33,7 @@ export interface LoginPayload {
 }
 
 export interface AdminLoginPayload {
-  username: string
+  email: string
   password: string
 }
 

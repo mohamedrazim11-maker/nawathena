@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { TOKEN_STORAGE_KEY } from '../services/api'
+import { supabaseBrowser } from '../lib/supabase/client'
 import { authService } from '../services/authService'
 import type {
   AdminLoginPayload,
+  AuthSessionResponse,
   LoginPayload,
   RegisterPayload,
   User,
@@ -15,122 +16,98 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem(TOKEN_STORAGE_KEY),
-  )
   const [user, setUser] = useState<User | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(() =>
-    Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)),
-  )
+  const [isLoading, setIsLoading] = useState(true)
+  const supabase = supabaseBrowser()
 
-  const clearSession = useCallback(() => {
-    localStorage.removeItem(TOKEN_STORAGE_KEY)
-    setToken(null)
-    setUser(null)
+  const loadUser = useCallback(async () => {
+    try {
+      setUser(await authService.getCurrentUser())
+    } catch {
+      setUser(null)
+    }
   }, [])
 
-  const refreshUser = useCallback(async (): Promise<User | null> => {
-    const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!storedToken) {
-      setUser(null)
-      setToken(null)
-      setIsLoading(false)
-      return null
-    }
-
-    try {
-      const currentUser = await authService.getCurrentUser()
-      setUser(currentUser)
-      setToken(storedToken)
-      return currentUser
-    } catch {
-      clearSession()
-      return null
-    } finally {
-      setIsLoading(false)
-    }
-  }, [clearSession])
-
   useEffect(() => {
-    const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!storedToken) {
-      return
-    }
-
     let active = true
-    authService
-      .getCurrentUser()
-      .then((currentUser) => {
-        if (active) {
-          setUser(currentUser)
-          setToken(storedToken)
-        }
-      })
-      .catch(() => {
-        if (active) {
-          localStorage.removeItem(TOKEN_STORAGE_KEY)
-          setToken(null)
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!active) return
+      if (data.session) {
+        try {
+          setUser(await authService.getCurrentUser())
+        } catch {
           setUser(null)
         }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoading(false)
-        }
-      })
+      } else {
+        setUser(null)
+      }
+      setIsLoading(false)
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return
+      if (session) {
+        void authService.getCurrentUser().then(setUser).catch(() => setUser(null))
+      } else {
+        setUser(null)
+      }
+    })
 
     return () => {
       active = false
+      subscription.unsubscribe()
     }
-  }, [])
+  }, [supabase])
 
   const login = useCallback(async (payload: LoginPayload): Promise<User> => {
     const result = await authService.login(payload)
-    localStorage.setItem(TOKEN_STORAGE_KEY, result.access_token)
-    setToken(result.access_token)
     setUser(result.user)
-    return result.user
+    return result.user!
   }, [])
 
   const loginAdmin = useCallback(async (payload: AdminLoginPayload): Promise<User> => {
     const result = await authService.adminLogin(payload)
-    if (result.user.role !== 'admin') {
-      throw new Error('Administrator access is required.')
-    }
-    localStorage.setItem(TOKEN_STORAGE_KEY, result.access_token)
-    setToken(result.access_token)
     setUser(result.user)
-    return result.user
+    return result.user!
   }, [])
 
   const register = useCallback(
-    async (payload: RegisterPayload): Promise<User> => {
+    async (payload: RegisterPayload): Promise<AuthSessionResponse> => {
       const result = await authService.register(payload)
-      localStorage.setItem(TOKEN_STORAGE_KEY, result.access_token)
-      setToken(result.access_token)
-      setUser(result.user)
-      return result.user
+      if (result.user) setUser(result.user)
+      return result
     },
     [],
   )
 
   const logout = useCallback(async (): Promise<void> => {
     try {
-      if (localStorage.getItem(TOKEN_STORAGE_KEY)) {
-        await authService.logout()
-      }
+      await authService.logout()
     } catch {
-      // Clear local credentials even if server session already expired.
+      // Clear the local session even if the server call fails.
     } finally {
-      clearSession()
+      setUser(null)
     }
-  }, [clearSession])
+  }, [])
+
+  const refreshUser = useCallback(async (): Promise<User | null> => {
+    try {
+      const nextUser = await authService.getCurrentUser()
+      setUser(nextUser)
+      return nextUser
+    } catch {
+      setUser(null)
+      return null
+    }
+  }, [])
 
   const value = useMemo(
     () => ({
       user,
-      token,
-      isAuthenticated: Boolean(user && token),
+      isAuthenticated: Boolean(user),
       isLoading,
       login,
       loginAdmin,
@@ -138,7 +115,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       logout,
       refreshUser,
     }),
-    [user, token, isLoading, login, loginAdmin, register, logout, refreshUser],
+    [user, isLoading, login, loginAdmin, register, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

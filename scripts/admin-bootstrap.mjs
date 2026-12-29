@@ -1,9 +1,7 @@
-import { randomBytes } from 'node:crypto'
+import { createInterface } from 'node:readline'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { createInterface } from 'node:readline'
-import { hash } from 'bcryptjs'
-import { Pool } from 'pg'
+import { createClient } from '@supabase/supabase-js'
 
 const root = process.cwd()
 
@@ -67,18 +65,100 @@ async function promptHidden(question) {
   })
 }
 
-async function saveAdminCredentials(username, passwordHash) {
-  const filename = path.join(root, '.env.local')
+async function main() {
+  await loadEnvFile('.env.local')
+  await loadEnvFile('.env')
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !serviceRoleKey) {
+    throw new Error(
+      'NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured. The service key is server-only and must never be added to client code.',
+    )
+  }
+
+  const admin = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+
+  const email = (await prompt('Admin profile email: ')).toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.')
+  const fullName =
+    (await prompt('Admin full name [Nawathena Administrator]: ')) ||
+    'Nawathena Administrator'
+  if (fullName.length < 2 || fullName.length > 120) {
+    throw new Error('Full name must be between 2 and 120 characters.')
+  }
+
+  const password = await promptHidden('Admin password (minimum 8 characters, mixed case and a digit): ')
+  const confirmation = await promptHidden('Confirm admin password: ')
+  if (password !== confirmation) throw new Error('Passwords do not match.')
+  if (password.length < 8) throw new Error('Password must be at least 8 characters long.')
+  if (Buffer.byteLength(password, 'utf8') > 72) throw new Error('Password must not exceed 72 bytes.')
+  if (!/[A-Z]/.test(password)) throw new Error('Password must include at least one uppercase letter.')
+  if (!/[a-z]/.test(password)) throw new Error('Password must include at least one lowercase letter.')
+  if (!/[0-9]/.test(password)) throw new Error('Password must include at least one digit.')
+
+  const { data: list, error: listError } = await admin.auth.admin.listUsers({
+    page: 1,
+    perPage: 1000,
+  })
+  if (listError) throw new Error(`Unable to list users: ${listError.message}`)
+
+  const existing = list.users.find((user) => user.email?.toLowerCase() === email)
+  let userId
+  if (existing) {
+    userId = existing.id
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+      password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: fullName,
+        role: 'admin',
+      },
+      app_metadata: { role: 'admin' },
+    })
+    if (error) throw new Error(`Unable to update the administrator: ${error.message}`)
+  } else {
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: fullName,
+        role: 'admin',
+      },
+      app_metadata: { role: 'admin' },
+    })
+    if (error) throw new Error(`Unable to create the administrator: ${error.message}`)
+    userId = data.user.id
+  }
+
+  const { error: profileError } = await admin.from('profiles').upsert(
+    {
+      id: userId,
+      full_name: fullName,
+      email,
+      phone: null,
+      secondary_phone: null,
+      whatsapp_phone: null,
+      role: 'admin',
+      is_active: true,
+      is_verified: true,
+    },
+    { onConflict: 'id' },
+  )
+  if (profileError) throw new Error(`Unable to update the administrator profile: ${profileError.message}`)
+
+  const envPath = path.join(root, '.env.local')
   let lines = []
   try {
-    lines = (await readFile(filename, 'utf8')).split(/\r?\n/)
+    lines = await readFile(envPath, 'utf8').then((content) => content.split(/\r?\n/))
   } catch (error) {
     if (error.code !== 'ENOENT') throw error
   }
-  const values = new Map([
-    ['ADMIN_USERNAME', username],
-    ['ADMIN_PASSWORD_HASH', passwordHash],
-  ])
+
+  const values = new Map([['ADMIN_EMAIL', email]])
   const written = new Set()
   const updated = lines.flatMap((line) => {
     const key = line.split('=', 1)[0].trim()
@@ -90,67 +170,10 @@ async function saveAdminCredentials(username, passwordHash) {
   for (const [key, value] of values) {
     if (!written.has(key)) updated.push(`${key}=${value}`)
   }
-  await writeFile(filename, `${updated.join('\n').replace(/\n+$/, '')}\n`, { mode: 0o600 })
-}
+  await writeFile(envPath, `${updated.join('\n').replace(/\n+$/, '')}\n`, { mode: 0o600 })
 
-async function main() {
-  await loadEnvFile('.env.local')
-  await loadEnvFile('.env')
-  const email = (await prompt('Admin profile email (not used to sign in): ')).toLowerCase()
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.')
-  const fullName = (await prompt('Admin full name [Nawathena Administrator]: ')) || 'Nawathena Administrator'
-  if (fullName.length < 2 || fullName.length > 120) throw new Error('Full name must be between 2 and 120 characters.')
-  const username = (await prompt('Admin username [admin]: ')) || 'admin'
-  if (!/^[A-Za-z0-9_.-]{1,120}$/.test(username)) {
-    throw new Error('Username must be 1-120 letters, digits, dots, underscores, or hyphens.')
-  }
-  const password = await promptHidden('Admin password (minimum 8 characters, mixed case and a digit): ')
-  const confirmation = await promptHidden('Confirm admin password: ')
-  if (password !== confirmation) throw new Error('Passwords do not match.')
-  if (password.length < 8) throw new Error('Password must be at least 8 characters long.')
-  if (Buffer.byteLength(password, 'utf8') > 72) throw new Error('Password must not exceed 72 bytes.')
-  if (!/[A-Z]/.test(password)) throw new Error('Password must include at least one uppercase letter.')
-  if (!/[a-z]/.test(password)) throw new Error('Password must include at least one lowercase letter.')
-  if (!/[0-9]/.test(password)) throw new Error('Password must include at least one digit.')
-
-  const configuredConnectionString = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL
-  const connectionString = configuredConnectionString
-    ?.replace(/^postgresql\+psycopg:\/\//, 'postgresql://')
-    .replace(/^postgres\+psycopg:\/\//, 'postgres://')
-  if (!connectionString && process.env.NODE_ENV === 'production') {
-    throw new Error('SUPABASE_DB_URL or DATABASE_URL must be configured in production.')
-  }
-  const pool = new Pool(connectionString
-    ? { connectionString }
-    : {
-        host: process.env.POSTGRES_HOST ?? 'localhost',
-        port: Number(process.env.POSTGRES_PORT ?? 5432),
-        user: process.env.POSTGRES_USER ?? 'nawathena',
-        password: process.env.POSTGRES_PASSWORD ?? 'nawathena_password',
-        database: process.env.POSTGRES_DB ?? 'nawathena',
-      })
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-    const duplicate = await client.query('SELECT id FROM users WHERE email = $1', [email])
-    if (duplicate.rowCount) throw new Error('An account with that email already exists.')
-    const passwordHash = await hash(password, 12)
-    await client.query(
-      `INSERT INTO users (full_name, email, hashed_password, role, is_active, is_verified)
-       VALUES ($1, $2, $3, 'admin', TRUE, TRUE)`,
-      [fullName, email, await hash(randomBytes(48).toString('base64url'), 12)],
-    )
-    await saveAdminCredentials(username, passwordHash)
-    await client.query('COMMIT')
-  } catch (error) {
-    await client.query('ROLLBACK')
-    throw error
-  } finally {
-    client.release()
-    await pool.end()
-  }
-  process.stdout.write(`Administrator account created for ${email}.\n`)
-  process.stdout.write('Administrator credentials saved to .env.local. Restart Next.js to apply them.\n')
+  process.stdout.write(`Administrator account ready for ${email}.\n`)
+  process.stdout.write('Sign in at /adminNawathen/login with this email and password.\n')
 }
 
 main().catch((error) => {

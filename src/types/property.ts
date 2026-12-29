@@ -18,7 +18,7 @@ export type RentalBasis = 'per_person' | 'per_members'
 export type PropertyContactMethod = 'call' | 'whatsapp'
 
 export interface PropertyOwnerSummary {
-  id: number
+  id: string
   full_name: string
   has_mobile_number: boolean
   has_secondary_number: boolean
@@ -26,7 +26,7 @@ export interface PropertyOwnerSummary {
 }
 
 export interface PropertyImage {
-  id: number
+  id: string
   image_url: string
   public_id: string | null
   is_primary: boolean
@@ -34,7 +34,7 @@ export interface PropertyImage {
 }
 
 export interface PropertyImagesResponse {
-  property_id: number
+  property_id: string
   images: PropertyImage[]
 }
 
@@ -115,8 +115,8 @@ export function formatFileSize(bytes: number): string {
 }
 
 export interface Property {
-  id: number
-  owner_id: number
+  id: string
+  owner_id: string
   title: string
   description: string | null
   accommodation_type: AccommodationType
@@ -185,7 +185,7 @@ export interface PropertyFilterParams {
   max_rent?: number
   facilities?: string[]
   q?: string
-  landmark_id?: number | null
+  landmark_id?: string | null
   near_lat?: number | null
   near_lng?: number | null
   radius_km?: number | null

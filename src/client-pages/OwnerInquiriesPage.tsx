@@ -12,7 +12,7 @@ export function OwnerInquiriesPage() {
   const { t } = useLanguage()
   const [inquiries, setInquiries] = useState<Inquiry[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [busyId, setBusyId] = useState<number | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function OwnerInquiriesPage() {
     }
   }, [t])
 
-  const handleStatusChange = async (inquiryId: number, status: InquiryStatus) => {
+  const handleStatusChange = async (inquiryId: string, status: InquiryStatus) => {
     setBusyId(inquiryId)
     setError(null)
     try {

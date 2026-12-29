@@ -22,7 +22,7 @@ export function OwnerPropertiesPage() {
   const [summary, setSummary] = useState<OwnerDashboardSummary | null>(null)
   const [selectedType, setSelectedType] = useState<AccommodationType | ''>('')
   const [isLoading, setIsLoading] = useState(true)
-  const [busyId, setBusyId] = useState<number | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {

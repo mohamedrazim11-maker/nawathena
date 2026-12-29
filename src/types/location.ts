@@ -37,7 +37,7 @@ export const LANDMARK_CATEGORY_LABELS: Record<LandmarkCategory, string> = {
 }
 
 export interface Landmark {
-  id: number
+  id: string
   name: string
   category: LandmarkCategory
   district: string

@@ -36,7 +36,7 @@ export function FavouritesPage() {
     }
   }, [t])
 
-  const handleRemove = async (propertyId: number) => {
+  const handleRemove = async (propertyId: string) => {
     try {
       await toggleFavourite(propertyId)
       setFavourites((prev) => prev.filter((item) => item.property_id !== propertyId))

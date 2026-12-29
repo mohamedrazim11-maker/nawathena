@@ -171,7 +171,7 @@ export function PropertiesPage() {
   const [showMap, setShowMap] = useState(true)
   const [landmarks, setLandmarks] = useState<Landmark[]>([])
   const [searchCenter, setSearchCenter] = useState<Landmark | null>(null)
-  const [selectedPropertyId, setSelectedPropertyId] = useState<number | null>(null)
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null)
   const [distanceComparison, setDistanceComparison] =
     useState<DistanceComparison | null>(null)
 
@@ -226,9 +226,7 @@ export function PropertiesPage() {
 
     const parsedMin = applied.minRent ? Number(applied.minRent) : undefined
     const parsedMax = applied.maxRent ? Number(applied.maxRent) : undefined
-    const parsedLandmarkId = applied.landmarkId
-      ? Number(applied.landmarkId)
-      : undefined
+    const parsedLandmarkId = applied.landmarkId ?? undefined
 
     propertyService
       .searchProperties({

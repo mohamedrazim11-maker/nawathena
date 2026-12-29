@@ -54,7 +54,7 @@ export function PropertyDetailPage() {
   const navigate = useNavigate()
 
   const [property, setProperty] = useState<Property | null>(null)
-  const [selectedImageId, setSelectedImageId] = useState<number | null>(null)
+  const [selectedImageId, setSelectedImageId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)

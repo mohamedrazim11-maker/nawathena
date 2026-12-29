@@ -6,7 +6,7 @@ import { FavouritesContext } from './favouritesContextValue'
 
 export function FavouritesProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth()
-  const [favouriteIds, setFavouriteIds] = useState<number[]>([])
+  const [favouriteIds, setFavouriteIds] = useState<string[]>([])
 
   const refreshFavourites = useCallback(async () => {
     if (!isAuthenticated) {
@@ -47,12 +47,12 @@ export function FavouritesProvider({ children }: { children: ReactNode }) {
   )
 
   const isFavourite = useCallback(
-    (propertyId: number) => effectiveIds.includes(propertyId),
+    (propertyId: string) => effectiveIds.includes(propertyId),
     [effectiveIds],
   )
 
   const toggleFavourite = useCallback(
-    async (propertyId: number): Promise<boolean> => {
+    async (propertyId: string): Promise<boolean> => {
       const currentlySaved = effectiveIds.includes(propertyId)
       if (currentlySaved) {
         await engagementService.removeFavourite(propertyId)

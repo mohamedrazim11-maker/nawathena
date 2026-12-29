@@ -1,23 +1,19 @@
-import { compare, hash } from 'bcryptjs'
-import { timingSafeEqual } from 'node:crypto'
-import { SignJWT, jwtVerify } from 'jose'
-import type { JWTPayload } from 'jose'
+import type { SupabaseClient, User, Session } from '@supabase/supabase-js'
 import type { NextRequest } from 'next/server'
-import { pool } from './db'
+import {
+  mapProfile,
+  PROFILE_COLUMNS,
+  type UserRecord,
+  type UserRole,
+} from '@/lib/supabase/profile'
 
-export interface UserRecord {
-  id: number
-  full_name: string
-  email: string
-  phone: string | null
-  secondary_phone: string | null
-  whatsapp_phone: string | null
-  role: 'customer' | 'owner' | 'admin'
-  is_active: boolean
-  is_verified: boolean
-  created_at: Date
-  updated_at: Date
-  hashed_password?: string
+export { mapProfile, PROFILE_COLUMNS }
+export type { UserRecord, UserRole } from '@/lib/supabase/profile'
+
+export interface AuthResult {
+  user: UserRecord | null
+  session: Session | null
+  needsEmailConfirmation: boolean
 }
 
 export class ApiError extends Error {
@@ -29,91 +25,12 @@ export class ApiError extends Error {
   }
 }
 
-function signingKey() {
-  if (process.env.NODE_ENV === 'production' && !process.env.SECRET_KEY) {
-    throw new Error('SECRET_KEY must be configured in production.')
-  }
-  return new TextEncoder().encode(
-    process.env.SECRET_KEY ?? 'change-me-to-a-secure-random-secret-key',
-  )
+export function publicUser(user: UserRecord): UserRecord {
+  return { ...user }
 }
 
-export function publicUser(user: UserRecord) {
-  const { hashed_password: _hashedPassword, ...result } = user
-  return result
-}
-
-export async function issueToken(user: UserRecord) {
-  const expiresIn = Number(process.env.ACCESS_TOKEN_EXPIRE_MINUTES ?? 60) * 60
-  const accessToken = await new SignJWT({ role: user.role, type: 'access' })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setSubject(String(user.id))
-    .setIssuedAt()
-    .setExpirationTime(`${expiresIn}s`)
-    .sign(signingKey())
-
-  return {
-    access_token: accessToken,
-    token_type: 'bearer',
-    expires_in: expiresIn,
-    user: publicUser(user),
-  }
-}
-
-export async function registerUser(payload: Record<string, unknown>) {
-  const email = String(payload.email ?? '').trim().toLowerCase()
-  const name = String(payload.full_name ?? '').trim().replace(/\s+/g, ' ')
-  const password = String(payload.password ?? '')
-  const requestedRole = payload.role ?? 'customer'
-  if (requestedRole === 'admin') {
-    throw new ApiError(403, 'Admin accounts cannot be created via public registration.')
-  }
-  const role = requestedRole === 'owner' || requestedRole === 'customer' ? requestedRole : ''
-  if (!name || name.length < 2 || name.length > 120 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length > 128 || !role) {
-    throw new ApiError(422, 'Please provide valid registration details.')
-  }
-
-  validatePassword(password)
-  const phone = normalizePhone(payload.phone)
-  const secondaryPhone = normalizePhone(payload.secondary_phone)
-  const whatsappPhone = normalizePhone(payload.whatsapp_phone)
-  if (role === 'owner' && !phone) {
-    throw new ApiError(422, 'Property owners must provide a mobile number.')
-  }
-  if (whatsappPhone && !phone) {
-    throw new ApiError(422, 'A WhatsApp number can only be provided with a mobile number.')
-  }
-
-  const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email])
-  if (existing.rowCount) {
-    throw new ApiError(409, 'An account with this email address already exists.')
-  }
-
-  const passwordHash = await hash(password, 12)
-  const result = await pool.query<UserRecord>(
-    `INSERT INTO users
-      (full_name, email, phone, secondary_phone, whatsapp_phone, hashed_password, role)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING id, full_name, email, phone, secondary_phone, whatsapp_phone, role,
-       is_active, is_verified, created_at, updated_at`,
-    [
-      name,
-      email,
-      phone,
-      secondaryPhone,
-      whatsappPhone,
-      passwordHash,
-      role,
-    ],
-  )
-  return result.rows[0]
-}
-
-export function secureStringEquals(left: string, right: string) {
-  const leftBytes = Buffer.from(left)
-  const rightBytes = Buffer.from(right)
-  return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes)
+function invalidCredentials() {
+  return new ApiError(401, 'Invalid email or password.')
 }
 
 export function validatePassword(password: string) {
@@ -134,57 +51,234 @@ export function normalizePhone(value: unknown) {
   return phone
 }
 
-export async function authenticateUser(emailValue: unknown, passwordValue: unknown) {
-  const email = String(emailValue ?? '').trim().toLowerCase()
-  const password = String(passwordValue ?? '')
-  const result = await pool.query<UserRecord>(
-    'SELECT * FROM users WHERE email = $1',
-    [email],
-  )
-  const user = result.rows[0]
-  if (!user || !(await compare(password, user.hashed_password ?? ''))) {
-    throw new ApiError(401, 'Invalid email or password.')
+function normalizeEmail(value: unknown) {
+  const email = String(value ?? '').trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new ApiError(422, 'Please provide a valid email address.')
   }
-  if (!user.is_active) throw new ApiError(403, 'This user account has been deactivated.')
-  return user
+  return email
 }
 
-export async function currentUser(request: NextRequest, optional = false) {
-  const authorization = request.headers.get('authorization')
-  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
-  if (!token) {
+async function ensureProfile(
+  supabase: SupabaseClient,
+  authUser: User,
+  data: {
+    full_name: string
+    phone: string | null
+    secondary_phone: string | null
+    whatsapp_phone: string | null
+    role: UserRole
+  },
+): Promise<UserRecord> {
+  const { data: existing, error: selectError } = await supabase
+    .from('profiles')
+    .select(PROFILE_COLUMNS)
+    .eq('id', authUser.id)
+    .maybeSingle()
+
+  if (selectError) throw new ApiError(500, 'Unable to load your profile.')
+  if (existing) return mapProfile(existing)
+
+  const { data: inserted, error: insertError } = await supabase
+    .from('profiles')
+    .insert({
+      id: authUser.id,
+      full_name: data.full_name,
+      email: authUser.email ?? '',
+      phone: data.phone,
+      secondary_phone: data.secondary_phone,
+      whatsapp_phone: data.whatsapp_phone,
+      role: data.role,
+      is_active: true,
+      is_verified: false,
+    })
+    .select(PROFILE_COLUMNS)
+    .single()
+
+  if (insertError) {
+    if (insertError.code === '23505') {
+      const { data: recheck, error: recheckError } = await supabase
+        .from('profiles')
+        .select(PROFILE_COLUMNS)
+        .eq('id', authUser.id)
+        .maybeSingle()
+      if (recheckError) throw new ApiError(500, 'Unable to load your profile.')
+      if (recheck) return mapProfile(recheck)
+    }
+    throw new ApiError(500, 'Unable to create your profile. Please try again.')
+  }
+
+  return mapProfile(inserted)
+}
+
+export async function registerWithSupabase(
+  supabase: SupabaseClient,
+  payload: Record<string, unknown>,
+  emailRedirectTo?: string,
+): Promise<AuthResult> {
+  const email = normalizeEmail(payload.email)
+  const fullName = String(payload.full_name ?? '').trim().replace(/\s+/g, ' ')
+  const password = String(payload.password ?? '')
+  const requestedRole = payload.role ?? 'customer'
+
+  if (requestedRole === 'admin') {
+    throw new ApiError(403, 'Admin accounts cannot be created via public registration.')
+  }
+  const role: UserRole =
+    requestedRole === 'owner' || requestedRole === 'customer'
+      ? requestedRole
+      : 'customer'
+
+  if (
+    !fullName ||
+    fullName.length < 2 ||
+    fullName.length > 120 ||
+    password.length > 128
+  ) {
+    throw new ApiError(422, 'Please provide valid registration details.')
+  }
+  validatePassword(password)
+
+  const phone = normalizePhone(payload.phone)
+  const secondaryPhone = normalizePhone(payload.secondary_phone)
+  const whatsappPhone = normalizePhone(payload.whatsapp_phone)
+  if (role === 'owner' && !phone) {
+    throw new ApiError(422, 'Property owners must provide a mobile number.')
+  }
+  if (whatsappPhone && !phone) {
+    throw new ApiError(422, 'A WhatsApp number can only be provided with a mobile number.')
+  }
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: {
+        full_name: fullName,
+        phone: phone ?? '',
+        secondary_phone: secondaryPhone ?? '',
+        whatsapp_phone: whatsappPhone ?? '',
+        role,
+      },
+      ...(emailRedirectTo ? { emailRedirectTo } : {}),
+    },
+  })
+
+  if (error) {
+    const message = error.message.toLowerCase()
+    if (
+      message.includes('already registered') ||
+      message.includes('already exists') ||
+      message.includes('user already')
+    ) {
+      throw new ApiError(409, 'An account with this email address already exists.')
+    }
+    throw new ApiError(422, error.message || 'Unable to create your account.')
+  }
+
+  if (!data.session || !data.user) {
+    return {
+      user: null,
+      session: null,
+      needsEmailConfirmation: true,
+    }
+  }
+
+  const user = await ensureProfile(supabase, data.user, {
+    full_name: fullName,
+    phone,
+    secondary_phone: secondaryPhone,
+    whatsapp_phone: whatsappPhone,
+    role,
+  })
+
+  return { user, session: data.session, needsEmailConfirmation: false }
+}
+
+export async function loginWithSupabase(
+  supabase: SupabaseClient,
+  emailValue: unknown,
+  passwordValue: unknown,
+  allowAdmin = false,
+): Promise<AuthResult> {
+  const email = normalizeEmail(emailValue)
+  const password = String(passwordValue ?? '')
+
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  })
+
+  if (error) throw invalidCredentials()
+  if (!data.session || !data.user) throw invalidCredentials()
+
+  const profile = await getProfile(supabase, data.user.id)
+  if (!profile.is_active) {
+    throw new ApiError(403, 'This user account has been deactivated.')
+  }
+  if (profile.role === 'admin' && !allowAdmin) throw invalidCredentials()
+
+  return { user: profile, session: data.session, needsEmailConfirmation: false }
+}
+
+export async function logoutWithSupabase(supabase: SupabaseClient): Promise<void> {
+  const { error } = await supabase.auth.signOut()
+  if (error) throw new ApiError(400, 'Unable to sign out.')
+}
+
+export async function getProfile(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<UserRecord> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select(PROFILE_COLUMNS)
+    .eq('id', userId)
+    .maybeSingle()
+
+  if (error) throw new ApiError(500, 'Unable to load your profile.')
+  if (!data) throw new ApiError(401, 'Could not validate authentication credentials.')
+  return mapProfile(data)
+}
+
+export async function currentUser(
+  supabase: SupabaseClient,
+  _request: NextRequest,
+  optional?: false,
+): Promise<UserRecord>
+export async function currentUser(
+  supabase: SupabaseClient,
+  _request: NextRequest,
+  optional: true,
+): Promise<UserRecord | null>
+export async function currentUser(
+  supabase: SupabaseClient,
+  _request: NextRequest,
+  optional = false,
+): Promise<UserRecord | null> {
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser()
+
+  if (error || !user) {
     if (optional) return null
     throw new ApiError(401, 'Could not validate authentication credentials.')
   }
 
-  let payload: JWTPayload
-  const key = signingKey()
-  try {
-    payload = (await jwtVerify(token, key, { algorithms: ['HS256'] })).payload
-  } catch {
-    throw new ApiError(401, 'Could not validate authentication credentials.')
+  const profile = await getProfile(supabase, user.id)
+  if (!profile.is_active) {
+    throw new ApiError(403, 'This user account has been deactivated.')
   }
-  if (payload.type !== 'access' || !payload.sub || !/^\d+$/.test(payload.sub)) {
-    throw new ApiError(401, 'Could not validate authentication credentials.')
-  }
-  const result = await pool.query<UserRecord>(
-    `SELECT id, full_name, email, phone, secondary_phone, whatsapp_phone,
-      role, is_active, is_verified, created_at, updated_at
-     FROM users WHERE id = $1`,
-    [Number(payload.sub)],
-  )
-  const user = result.rows[0]
-  if (!user) throw new ApiError(401, 'Could not validate authentication credentials.')
-  if (!user.is_active) throw new ApiError(403, 'This user account has been deactivated.')
-  return user
+  return profile
 }
 
 export async function requireRole(
-  request: NextRequest,
-  ...roles: UserRecord['role'][]
-) {
-  const user = await currentUser(request)
-  if (!user) throw new ApiError(401, 'Could not validate authentication credentials.')
+  supabase: SupabaseClient,
+  _request: NextRequest,
+  ...roles: UserRole[]
+): Promise<UserRecord> {
+  const user = await currentUser(supabase, _request as NextRequest)
   if (!roles.includes(user.role)) {
     throw new ApiError(
       403,

@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type {
   AdminLoginPayload,
+  AuthSessionResponse,
   LoginPayload,
   RegisterPayload,
   User,
@@ -8,12 +9,11 @@ import type {
 
 export interface AuthContextValue {
   user: User | null
-  token: string | null
   isAuthenticated: boolean
   isLoading: boolean
   login: (payload: LoginPayload) => Promise<User>
   loginAdmin: (payload: AdminLoginPayload) => Promise<User>
-  register: (payload: RegisterPayload) => Promise<User>
+  register: (payload: RegisterPayload) => Promise<AuthSessionResponse>
   logout: () => Promise<void>
   refreshUser: () => Promise<User | null>
 }

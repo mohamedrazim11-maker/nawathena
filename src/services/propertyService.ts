@@ -91,7 +91,7 @@ export const propertyService = {
     return response.data
   },
 
-  async getProperty(propertyId: number | string): Promise<Property> {
+  async getProperty(propertyId: string | number): Promise<Property> {
     const response = await apiClient.get<Property>(`/api/v1/properties/${propertyId}`)
     return response.data
   },
@@ -102,7 +102,7 @@ export const propertyService = {
   },
 
   async updateProperty(
-    propertyId: number | string,
+    propertyId: string | number,
     payload: PropertyUpdatePayload,
   ): Promise<Property> {
     const response = await apiClient.patch<Property>(
@@ -113,7 +113,7 @@ export const propertyService = {
   },
 
   async updateAvailability(
-    propertyId: number | string,
+    propertyId: string | number,
     isAvailable: boolean,
   ): Promise<Property> {
     const response = await apiClient.patch<Property>(
@@ -123,12 +123,12 @@ export const propertyService = {
     return response.data
   },
 
-  async deleteProperty(propertyId: number | string): Promise<void> {
+  async deleteProperty(propertyId: string | number): Promise<void> {
     await apiClient.delete(`/api/v1/properties/${propertyId}`)
   },
 
   async uploadPropertyImages(
-    propertyId: number | string,
+    propertyId: string | number,
     files: File[],
   ): Promise<PropertyImagesResponse> {
     const formData = new FormData()
@@ -149,8 +149,8 @@ export const propertyService = {
   },
 
   async setPrimaryPropertyImage(
-    propertyId: number | string,
-    imageId: number,
+    propertyId: string | number,
+    imageId: string | number,
   ): Promise<PropertyImagesResponse> {
     const response = await apiClient.patch<PropertyImagesResponse>(
       `/api/v1/properties/${propertyId}/images/${imageId}/primary`,
@@ -159,8 +159,8 @@ export const propertyService = {
   },
 
   async reorderPropertyImages(
-    propertyId: number | string,
-    imageIds: number[],
+    propertyId: string | number,
+    imageIds: string[],
   ): Promise<PropertyImagesResponse> {
     const response = await apiClient.put<PropertyImagesResponse>(
       `/api/v1/properties/${propertyId}/images/reorder`,
@@ -170,8 +170,8 @@ export const propertyService = {
   },
 
   async deletePropertyImage(
-    propertyId: number | string,
-    imageId: number,
+    propertyId: string | number,
+    imageId: string | number,
   ): Promise<PropertyImagesResponse> {
     const response = await apiClient.delete<PropertyImagesResponse>(
       `/api/v1/properties/${propertyId}/images/${imageId}`,

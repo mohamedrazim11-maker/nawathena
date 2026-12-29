@@ -92,7 +92,7 @@ export function OwnerSubscriptionsPage() {
 
     try {
       const intent = await engagementService.renewSubscription(
-        Number(selectedPropertyId),
+        selectedPropertyId,
         months,
       )
       setInfoMessage(intent.message)
@@ -104,7 +104,7 @@ export function OwnerSubscriptionsPage() {
     }
   }
 
-  const handleCancel = async (subId: number) => {
+  const handleCancel = async (subId: string) => {
     setError(null)
     try {
       await engagementService.cancelSubscription(subId)
