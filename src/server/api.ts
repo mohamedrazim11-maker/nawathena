@@ -3,17 +3,24 @@ import type { NextRequest } from 'next/server'
 import {
   ApiError,
   PROFILE_COLUMNS,
+  ROLE_LABELS,
+  buildActiveRoleCookie,
+  checkPhoneConflictInRole,
+  checkRegistrationConflicts,
   currentUser,
   loginWithSupabase,
   logoutWithSupabase,
   mapProfile,
+  mapUniqueConstraintError,
   normalizePhone,
   publicUser,
   registerWithSupabase,
   requireRole,
+  selectActiveRole,
   validatePassword,
   type AuthResult,
   type UserRecord,
+  type UserRole,
 } from './auth'
 import {
   PROPERTY_SELECT,
@@ -44,8 +51,12 @@ function isUuid(value: string | undefined): value is string {
   return Boolean(value && UUID_PATTERN.test(value))
 }
 
-function json(data: unknown, status = 200): Response {
-  return Response.json(data, { status })
+function json(data: unknown, status = 200, cookies: string[] = []): Response {
+  const response = Response.json(data, { status })
+  for (const cookie of cookies) {
+    response.headers.append('Set-Cookie', cookie)
+  }
+  return response
 }
 
 async function readBody(request: NextRequest): Promise<Record<string, unknown>> {
@@ -284,11 +295,27 @@ function mapPropertyRow(row: Record<string, unknown>): import('@/types/property'
 }
 
 function toAuthResponse(result: AuthResult) {
-  if (!result.user || !result.session) {
+  if (result.needsEmailConfirmation) {
     return {
       user: result.user,
       needs_email_confirmation: true,
-      message: 'Please check your email and follow the confirmation link before signing in.',
+      requires_role_selection: false,
+      available_roles: result.availableRoles,
+      message:
+        result.message ??
+        'Please check your email and follow the confirmation link before signing in.',
+    }
+  }
+
+  if (result.requiresRoleSelection || !result.user || !result.session) {
+    return {
+      user: null,
+      needs_email_confirmation: false,
+      requires_role_selection: true,
+      available_roles: result.availableRoles,
+      message:
+        result.message ??
+        'This email is registered with multiple roles. Please choose how you want to sign in.',
     }
   }
 
@@ -300,6 +327,9 @@ function toAuthResponse(result: AuthResult) {
       (result.session.expires_at ?? 0) - Math.floor(Date.now() / 1000),
     ),
     user: result.user,
+    needs_email_confirmation: false,
+    requires_role_selection: false,
+    available_roles: result.availableRoles,
   }
 }
 
@@ -608,47 +638,64 @@ async function adminCreateUser(supabase: SupabaseClient, payload: Record<string,
   }
   validatePassword(password)
 
-  const duplicate = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('email', email)
-    .maybeSingle()
-  if (duplicate.data) throw new ApiError(409, 'An account with this email already exists.')
+  const conflicts = await checkRegistrationConflicts(supabase, email, phone, role)
+  if (conflicts.email_exists_in_role) {
+    throw new ApiError(409, `This email address is already registered as a ${ROLE_LABELS[role]}.`)
+  }
+  if (conflicts.phone_exists_in_role) {
+    throw new ApiError(409, `This mobile number is already registered as a ${ROLE_LABELS[role]}.`)
+  }
 
   const adminDb = getAdminClient()
 
-  const { data: authData, error: authError } = await adminDb.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: {
-      full_name: fullName,
-      phone: phone ?? '',
-      secondary_phone: secondaryPhone ?? '',
-      whatsapp_phone: whatsappPhone ?? '',
-      role,
-    },
-    app_metadata: { role },
-  })
+  let authUserId: string | null = null
+  if (conflicts.email_has_other_role) {
+    const { data: usersPage } = await adminDb.auth.admin.listUsers({ page: 1, perPage: 1000 })
+    const existingAuthUser = usersPage?.users.find(
+      (candidate) => candidate.email?.toLowerCase() === email,
+    )
+    if (existingAuthUser) authUserId = existingAuthUser.id
+  }
 
-  if (authError) {
-    const message = authError.message.toLowerCase()
-    if (message.includes('already')) throw new ApiError(409, 'An account with this email already exists.')
-    if (
-      message.includes('invalid api key') ||
-      message.includes('invalid service') ||
-      message.includes('not configured')
-    ) {
-      throw new ApiError(503, 'Administrator provisioning is not configured on the server.')
+  if (!authUserId) {
+    const { data: authData, error: authError } = await adminDb.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: fullName,
+        phone: phone ?? '',
+        secondary_phone: secondaryPhone ?? '',
+        whatsapp_phone: whatsappPhone ?? '',
+        role,
+      },
+      app_metadata: { role },
+    })
+
+    if (authError) {
+      const message = authError.message.toLowerCase()
+      if (message.includes('already')) {
+        throw new ApiError(409, `This email address is already registered as a ${ROLE_LABELS[role]}.`)
+      }
+      if (
+        message.includes('invalid api key') ||
+        message.includes('invalid service') ||
+        message.includes('not configured')
+      ) {
+        throw new ApiError(503, 'Administrator provisioning is not configured on the server.')
+      }
+      throw new ApiError(422, authError.message || 'Unable to create the user.')
     }
-    throw new ApiError(422, authError.message || 'Unable to create the user.')
+
+    authUserId = authData.user.id
   }
 
   const { data: profile, error: profileError } = await adminDb
     .from('profiles')
     .upsert(
       {
-        id: authData.user.id,
+        ...(conflicts.email_has_other_role ? {} : { id: authUserId }),
+        auth_user_id: authUserId,
         full_name: fullName,
         email,
         phone,
@@ -658,12 +705,16 @@ async function adminCreateUser(supabase: SupabaseClient, payload: Record<string,
         is_active: payload.is_active !== false,
         is_verified: payload.is_verified !== false,
       },
-      { onConflict: 'id' },
+      { onConflict: 'auth_user_id,role' },
     )
     .select(PROFILE_COLUMNS)
     .single()
 
-  if (profileError) throw new ApiError(500, 'Unable to create the user profile.')
+  if (profileError) {
+    const mapped = mapUniqueConstraintError(profileError, role)
+    if (mapped) throw mapped
+    throw new ApiError(500, 'Unable to create the user profile.')
+  }
   return mapProfile(profile)
 }
 
@@ -727,9 +778,21 @@ async function adminUpdateUser(
     }
   }
 
+  if ('phone' in updates && updates.phone) {
+    const hasConflict = await checkPhoneConflictInRole(
+      supabase,
+      updates.phone as string,
+      role,
+      userId,
+    )
+    if (hasConflict) {
+      throw new ApiError(409, `This mobile number is already registered as a ${ROLE_LABELS[role]}.`)
+    }
+  }
+
   if ('email' in updates) {
     const adminDb = getAdminClient()
-    const { error: authError } = await adminDb.auth.admin.updateUserById(userId, {
+    const { error: authError } = await adminDb.auth.admin.updateUserById(current.auth_user_id, {
       email: updates.email as string,
     })
     if (authError) {
@@ -752,7 +815,11 @@ async function adminUpdateUser(
       .select(PROFILE_COLUMNS)
       .single()
 
-    if (profileError) throw new ApiError(500, 'Unable to update the user profile.')
+    if (profileError) {
+      const mapped = mapUniqueConstraintError(profileError, role)
+      if (mapped) throw mapped
+      throw new ApiError(500, 'Unable to update the user profile.')
+    }
     return mapProfile(updated)
   }
 
@@ -763,7 +830,11 @@ async function adminUpdateUser(
     .select(PROFILE_COLUMNS)
     .single()
 
-  if (error) throw new ApiError(500, 'Unable to update the user profile.')
+  if (error) {
+    const mapped = mapUniqueConstraintError(error, role)
+    if (mapped) throw mapped
+    throw new ApiError(500, 'Unable to update the user profile.')
+  }
   return mapProfile(updated)
 }
 
@@ -782,20 +853,49 @@ async function handleApiRequest(
     return json({ status: 'ok', database: 'supabase', generated_at: new Date().toISOString() })
   }
 
-  if (resource === 'auth' && !sub && request.method === 'POST') {
-    if (segments[1] === 'register') {
+  if (resource === 'auth' && request.method === 'POST') {
+    if (sub === 'register' && !subId) {
       const result = await registerWithSupabase(
         supabase,
         body,
         `${request.nextUrl.origin}/auth/confirm`,
       )
-      return json(toAuthResponse(result), result.needsEmailConfirmation ? 201 : 201)
+      const cookies = result.user
+        ? [buildActiveRoleCookie(result.user.role, request)]
+        : []
+      return json(toAuthResponse(result), 201, cookies)
     }
-    if (segments[1] === 'login') {
-      const result = await loginWithSupabase(supabase, body.email, body.password, false)
-      return json(toAuthResponse(result))
+    if (sub === 'login' && !subId) {
+      const preferredRole =
+        body.role === 'customer' || body.role === 'owner'
+          ? (body.role as UserRole)
+          : null
+      const result = await loginWithSupabase(
+        supabase,
+        body.email,
+        body.password,
+        false,
+        preferredRole,
+      )
+      const cookies = result.user
+        ? [buildActiveRoleCookie(result.user.role, request)]
+        : [buildActiveRoleCookie(null, request)]
+      return json(toAuthResponse(result), 200, cookies)
     }
-    if (segments[1] === 'token') {
+    if (sub === 'select-role' && !subId) {
+      const result = await selectActiveRole(supabase, body.role)
+      return json(
+        {
+          user: publicUser(result.user),
+          available_roles: result.availableRoles,
+          needs_email_confirmation: false,
+          requires_role_selection: false,
+        },
+        200,
+        [buildActiveRoleCookie(result.user.role, request)],
+      )
+    }
+    if (sub === 'token' && !subId) {
       const form = await request.formData()
       const result = await loginWithSupabase(
         supabase,
@@ -803,9 +903,12 @@ async function handleApiRequest(
         form.get('password') ?? body.password,
         false,
       )
-      return json(toAuthResponse(result))
+      const cookies = result.user
+        ? [buildActiveRoleCookie(result.user.role, request)]
+        : [buildActiveRoleCookie(null, request)]
+      return json(toAuthResponse(result), 200, cookies)
     }
-    if (segments[1] === 'admin' && segments[2] === 'login') {
+    if (sub === 'admin' && subId === 'login') {
       const result = await loginWithSupabase(
         supabase,
         body.email ?? body.username,
@@ -816,32 +919,57 @@ async function handleApiRequest(
         await logoutWithSupabase(supabase)
         throw new ApiError(401, 'Invalid administrator credentials.')
       }
-      return json(toAuthResponse(result))
+      return json(toAuthResponse(result), 200, [buildActiveRoleCookie('admin', request)])
+    }
+    if (sub === 'logout' && !subId) {
+      const user = await currentUser(supabase, request, true)
+      await logoutWithSupabase(supabase)
+      return json(
+        { message: 'Logged out successfully.', email: user?.email ?? null },
+        200,
+        [buildActiveRoleCookie(null, request)],
+      )
     }
   }
 
-  if (resource === 'auth' && !sub && request.method === 'GET' && segments[1] === 'me') {
+  if (resource === 'auth' && sub === 'me' && !subId && request.method === 'GET') {
     return json(publicUser(await currentUser(supabase, request)))
   }
 
-  if (resource === 'auth' && !sub && request.method === 'POST' && segments[1] === 'logout') {
-    const user = await currentUser(supabase, request, true)
-    await logoutWithSupabase(supabase)
-    return json({ message: 'Logged out successfully.', email: user?.email ?? null })
-  }
-
-  if (resource === 'users' && !sub && request.method === 'GET') {
+  if (resource === 'users' && (!sub || sub === 'me') && request.method === 'GET') {
     return json(publicUser(await currentUser(supabase, request)))
   }
 
-  if (resource === 'users' && !sub && request.method === 'PATCH') {
+  if (resource === 'users' && (!sub || sub === 'me') && request.method === 'PATCH') {
     const user = await currentUser(supabase, request)
-    const allowed = ['full_name', 'phone', 'secondary_phone', 'whatsapp_phone'] as const
     const updates: Record<string, unknown> = {}
-    for (const field of allowed) {
+    if ('full_name' in body) {
+      const fullName = String(body.full_name ?? '').trim().replace(/\s+/g, ' ')
+      if (fullName.length < 2 || fullName.length > 120) {
+        throw new ApiError(422, 'Full name must be between 2 and 120 characters.')
+      }
+      updates.full_name = fullName
+    }
+    for (const field of ['phone', 'secondary_phone', 'whatsapp_phone'] as const) {
       if (field in body) updates[field] = normalizePhone(body[field])
     }
     if (Object.keys(updates).length === 0) throw new ApiError(422, 'No valid fields provided.')
+
+    if ('phone' in updates) {
+      const nextPhone = updates.phone as string | null
+      if (user.role === 'owner' && !nextPhone) {
+        throw new ApiError(422, 'Property owners must provide a mobile number.')
+      }
+      if (nextPhone) {
+        const conflict = await checkPhoneConflictInRole(supabase, nextPhone, user.role, user.id)
+        if (conflict) {
+          throw new ApiError(
+            409,
+            `This mobile number is already registered as a ${ROLE_LABELS[user.role]}.`,
+          )
+        }
+      }
+    }
 
     const { data, error } = await supabase
       .from('profiles')
@@ -850,8 +978,13 @@ async function handleApiRequest(
       .select(PROFILE_COLUMNS)
       .single()
 
-    if (error) throw new ApiError(500, 'Unable to update your profile.')
-    return json(publicUser(mapProfile(data)))
+    if (error) {
+      const mapped = mapUniqueConstraintError(error, user.role)
+      if (mapped) throw mapped
+      throw new ApiError(500, 'Unable to update your profile.')
+    }
+    const updated = mapProfile(data as unknown as Record<string, unknown>)
+    return json(publicUser({ ...updated, available_roles: user.available_roles }))
   }
 
   if (resource === 'users' && sub === 'customer-portal' && request.method === 'GET') {
@@ -1738,7 +1871,7 @@ export async function handleApi(
     return await handleApiRequest(request, context, supabase)
   } catch (error) {
     if (error instanceof ApiError) {
-      return json({ detail: error.message }, error.status)
+      return json({ detail: error.message, ...(error.extra ?? {}) }, error.status)
     }
     console.error('API error', error)
     return json({ detail: 'Internal server error.' }, 500)

@@ -137,6 +137,7 @@ async function main() {
   const { error: profileError } = await admin.from('profiles').upsert(
     {
       id: userId,
+      auth_user_id: userId,
       full_name: fullName,
       email,
       phone: null,
@@ -146,7 +147,7 @@ async function main() {
       is_active: true,
       is_verified: true,
     },
-    { onConflict: 'id' },
+    { onConflict: 'auth_user_id,role' },
   )
   if (profileError) throw new Error(`Unable to update the administrator profile: ${profileError.message}`)
 

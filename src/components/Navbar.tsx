@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  ArrowLeftRight,
   Building2,
   LogOut,
   MessageSquare,
@@ -20,11 +21,12 @@ const ROLE_LABELS: Record<UserRole, string> = {
 }
 
 export function Navbar() {
-  const { user, isAuthenticated, logout } = useAuth()
+  const { user, availableRoles, isAuthenticated, logout, selectRole } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const { language, setLanguage, t } = useLanguage()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [isSwitchingRole, setIsSwitchingRole] = useState(false)
 
   const handleLogout = async () => {
     setMobileOpen(false)
@@ -32,7 +34,29 @@ export function Navbar() {
     navigate('/login')
   }
 
+  const alternateRole =
+    user && (user.role === 'customer' || user.role === 'owner')
+      ? availableRoles.find((entry) => entry !== user.role) ?? null
+      : null
+
+  const handleSwitchRole = async () => {
+    if (!alternateRole || isSwitchingRole) return
+    setIsSwitchingRole(true)
+    setMobileOpen(false)
+    try {
+      const switched = await selectRole(alternateRole)
+      navigate(switched.role === 'owner' ? '/owner/dashboard' : '/customer/dashboard')
+    } finally {
+      setIsSwitchingRole(false)
+    }
+  }
+
   const isActive = (path: string) => location.pathname === path
+  const isOwnerAreaActive =
+    isActive('/owner/dashboard') ||
+    isActive('/my-properties') ||
+    isActive('/properties/new') ||
+    /^\/properties\/[^/]+\/edit$/.test(location.pathname)
 
   return (
     <header className={`site-header ${isActive('/') ? 'is-home' : ''}`}>
@@ -74,7 +98,7 @@ export function Navbar() {
           </Link>
           <Link
             to="/properties"
-            className={`nav-link ${location.pathname.startsWith('/properties') && location.pathname !== '/properties/new' ? 'is-active' : ''}`}
+            className={`nav-link ${location.pathname.startsWith('/properties') && location.pathname !== '/properties/new' && !/^\/properties\/[^/]+\/edit$/.test(location.pathname) ? 'is-active' : ''}`}
           >
             <img className="nav-icon" src="/assets/navbar/browse.png" alt="" />
             <span>{t('Browse')}</span>
@@ -119,10 +143,10 @@ export function Navbar() {
                 <>
                   <Link
                     to="/owner/dashboard"
-                    className={`nav-link ${isActive('/owner/dashboard') || isActive('/my-properties') ? 'is-active' : ''}`}
+                    className={`nav-link ${isOwnerAreaActive ? 'is-active' : ''}`}
                   >
                     <Building2 size={15} />
-                    <span>{t('My Properties')}</span>
+                    <span>{t('Owner Dashboard')}</span>
                   </Link>
                   <Link
                     to="/owner/inquiries"
@@ -164,8 +188,8 @@ export function Navbar() {
               )}
 
               <Link
-                to="/dashboard"
-                className={`nav-link ${isActive('/dashboard') || isActive('/customer/dashboard') || isActive('/profile') ? 'is-active' : ''}`}
+                to={user.role === 'owner' ? '/profile' : '/dashboard'}
+                className={`nav-link ${isActive('/profile') || (user.role !== 'owner' && (isActive('/dashboard') || isActive('/customer/dashboard'))) ? 'is-active' : ''}`}
               >
                 <UserCircle2 size={16} />
                 <span>{user.full_name.split(' ')[0]}</span>
@@ -174,6 +198,17 @@ export function Navbar() {
                 <ShieldCheck size={14} />
                 {t(ROLE_LABELS[user.role])}
               </span>
+              {alternateRole && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={isSwitchingRole}
+                  onClick={handleSwitchRole}
+                >
+                  <ArrowLeftRight size={14} />
+                  {t(alternateRole === 'owner' ? 'Switch to Owner' : 'Switch to Customer')}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -237,6 +272,17 @@ export function Navbar() {
                   </>
                 )}
                 <Link to="/profile" className="nav-link" onClick={() => setMobileOpen(false)}>{t('Profile Management')}</Link>
+                {alternateRole && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm w-full"
+                    disabled={isSwitchingRole}
+                    onClick={handleSwitchRole}
+                  >
+                    <ArrowLeftRight size={14} />
+                    {t(alternateRole === 'owner' ? 'Switch to Owner' : 'Switch to Customer')}
+                  </button>
+                )}
                 <button type="button" className="btn btn-ghost btn-sm w-full" onClick={handleLogout}>
                   {t('Sign out')}
                 </button>
