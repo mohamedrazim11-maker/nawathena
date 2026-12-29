@@ -26,7 +26,7 @@ function serializeCookie(
   value: string,
   options: CookieOptions = {},
 ): string {
-  let cookie = `${name}=${value}`
+  let cookie = `${name}=${encodeURIComponent(value)}`
 
   if (typeof options.maxAge === 'number') {
     cookie += `; Max-Age=${Math.floor(options.maxAge)}`
@@ -34,7 +34,14 @@ function serializeCookie(
   if (options.domain) cookie += `; Domain=${options.domain}`
   if (options.path) cookie += `; Path=${options.path}`
 
-  if (options.expires) {
+  const expired =
+    options.maxAge === 0 ||
+    (options.expires &&
+      new Date(options.expires).getTime() <= Date.now())
+
+  if (expired) {
+    cookie += '; Expires=Thu, 01 Jan 1970 00:00:00 GMT'
+  } else if (options.expires) {
     const expires =
       options.expires instanceof Date
         ? options.expires
@@ -56,14 +63,6 @@ function serializeCookie(
   }
 
   if (options.priority) cookie += `; Priority=${options.priority}`
-
-  const expired =
-    options.maxAge === 0 ||
-    (options.expires &&
-      new Date(options.expires).getTime() <= Date.now())
-  if (expired) {
-    cookie += '; Expires=Thu, 01 Jan 1970 00:00:00 GMT'
-  }
 
   return cookie
 }

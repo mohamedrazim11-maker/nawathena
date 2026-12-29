@@ -73,6 +73,8 @@ export function PropertyCard({
     setFavPending(true)
     try {
       await toggleFavourite(property.id)
+    } catch {
+      // Keep UI state unchanged when toggling favourites fails.
     } finally {
       setFavPending(false)
     }

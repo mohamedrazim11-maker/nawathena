@@ -29,7 +29,7 @@ export function ProfilePage() {
         full_name: fullName.trim(),
         phone: phone.trim() || null,
         secondary_phone: secondaryPhone.trim() || null,
-        whatsapp_phone: whatsappPhone.trim() || null,
+        whatsapp_phone: phone.trim() ? whatsappPhone.trim() || null : null,
       })
       await refreshUser()
       setSuccess(t('Your profile has been updated.'))
@@ -106,7 +106,11 @@ export function ProfilePage() {
                 className="form-control"
                 placeholder={t("+94 77 123 4567")}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  const nextPhone = e.target.value
+                  setPhone(nextPhone)
+                  if (!nextPhone.trim()) setWhatsappPhone('')
+                }}
                 required={user.role === 'owner'}
               />
             </div>

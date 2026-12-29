@@ -116,7 +116,7 @@ export function LoginPage() {
     }
   }
 
-  const showRoleChooser = pendingRoleSelection.length > 1
+  const showRoleChooser = pendingRoleSelection.length > 0
 
   return (
     <main className="auth-page">

@@ -179,7 +179,7 @@ export function PropertyMap({
           <div>${escapeHtml(t(ACCOMMODATION_TYPE_LABELS[prop.accommodation_type]))} · ${escapeHtml(formatLkr(prop.monthly_rent))}/mo</div>
           <div>${escapeHtml(prop.town)}, ${escapeHtml(prop.district)}</div>
           ${distLine}
-          <a href="/properties/${prop.id}">{t("Open listing")}</a>
+          <a href="/properties/${escapeHtml(prop.id)}">${escapeHtml(t('Open listing'))}</a>
         </div>`,
       )
 

@@ -46,7 +46,12 @@ function getRouteMetadata(pathname: string): PageMetadata {
   const publicPage = publicPages[path]
   if (publicPage) return { ...publicPage, canonicalPath: path }
 
-  if (/^\/properties\/\d+$/.test(path)) {
+  if (
+    /^\/properties\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      path,
+    ) ||
+    /^\/properties\/\d+$/.test(path)
+  ) {
     return {
       title: 'Accommodation Listing | Nawathena',
       description:

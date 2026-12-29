@@ -365,7 +365,9 @@ export function PropertyDetailPage() {
                       navigate('/login', { state: { from: { pathname: `/properties/${property.id}` } } })
                       return
                     }
-                    void toggleFavourite(property.id)
+                    void toggleFavourite(property.id).catch((err) => {
+                      setError(extractApiErrorMessage(err, t('Unable to update favourites.')))
+                    })
                   }}
                 >
                   <Heart size={15} fill={saved ? 'currentColor' : 'none'} />

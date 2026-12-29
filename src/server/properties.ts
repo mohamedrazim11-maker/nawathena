@@ -1,41 +1,87 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { NextRequest } from 'next/server'
 import { ApiError, requireRole, type UserRecord } from './auth'
-import type { Property } from '@/types/property'
+import type { Property, PropertyContactMethod, PropertyOwnerSummary } from '@/types/property'
 
-export const PROPERTY_COLUMNS = 'id,owner_id,title,description,accommodation_type,monthly_rent,security_deposit,district,town,address,latitude,longitude,facilities,max_occupants,rental_basis,member_count,availability_status,contact_methods,is_available,status,created_at,updated_at'
+export const PROPERTY_COLUMNS =
+  'id,owner_id,title,description,accommodation_type,monthly_rent,security_deposit,district,town,address,latitude,longitude,facilities,max_occupants,rental_basis,member_count,availability_status,contact_methods,is_available,status,created_at,updated_at'
 
-export const PROPERTY_SELECT = PROPERTY_COLUMNS
+export const PROPERTY_SELECT = `${PROPERTY_COLUMNS},images:property_images(id,image_url,public_id,is_primary,display_order)`
+
+const PROPERTY_PUBLIC_SELECT = `${PROPERTY_SELECT},subscriptions(id,status,ends_at)`
 
 type PropertyRow = Record<string, any>
 
-function first<T>(value: T | T[] | null | undefined): T | null {
-  if (Array.isArray(value)) return value[0] ?? null
-  return value ?? null
+function mapContactMethods(
+  rawMethods: unknown,
+  owner: PropertyOwnerSummary | null,
+): PropertyContactMethod[] {
+  const methods = Array.isArray(rawMethods)
+    ? rawMethods.filter(
+        (method): method is PropertyContactMethod =>
+          method === 'call' || method === 'whatsapp',
+      )
+    : []
+
+  if (!owner) return methods
+  return methods.filter(
+    (method) =>
+      (method === 'call' && owner.has_mobile_number) ||
+      (method === 'whatsapp' && owner.has_whatsapp_number),
+  )
 }
 
-function mapProperty(row: PropertyRow, includeDistance = false): Property {
-  const ownerRow = first<PropertyRow>(row.owner)
-  const imageRows = Array.isArray(row.images) ? row.images : []
-  const owner = ownerRow
-    ? {
-        id: String(ownerRow.id),
-        full_name: String(ownerRow.full_name),
-        has_mobile_number: Boolean(ownerRow.phone),
-        has_secondary_number: Boolean(ownerRow.secondary_phone),
-        has_whatsapp_number: Boolean(ownerRow.whatsapp_phone),
-      }
-    : null
+export async function fetchOwnerSummaries(
+  supabase: SupabaseClient,
+  ownerIds: string[],
+): Promise<Map<string, PropertyOwnerSummary>> {
+  const uniqueIds = [...new Set(ownerIds.filter(Boolean))]
+  const result = new Map<string, PropertyOwnerSummary>()
+  if (uniqueIds.length === 0) return result
 
-  const methods: Array<'call' | 'whatsapp'> = (row.contact_methods ?? []).filter(
-    (method: string) =>
-      (method === 'call' && ownerRow?.phone) ||
-      (method === 'whatsapp' && ownerRow?.whatsapp_phone),
-  )
+  const { data, error } = await supabase.rpc('get_property_owner_summaries', {
+    p_owner_ids: uniqueIds,
+  })
+
+  if (error) {
+    return result
+  }
+
+  for (const row of (data as PropertyRow[] | null) ?? []) {
+    const id = String(row.id)
+    result.set(id, {
+      id,
+      full_name: String(row.full_name),
+      has_mobile_number: Boolean(row.has_mobile_number),
+      has_secondary_number: Boolean(row.has_secondary_number),
+      has_whatsapp_number: Boolean(row.has_whatsapp_number),
+    })
+  }
+  return result
+}
+
+export function mapPropertyRow(
+  row: PropertyRow,
+  ownerSummaries?: Map<string, PropertyOwnerSummary>,
+  distanceKm: number | null = null,
+): Property {
+  const ownerId = String(row.owner_id)
+  const owner = ownerSummaries?.get(ownerId) ?? null
+  const imageRows = Array.isArray(row.images) ? row.images : []
+
+  const images = imageRows
+    .map((image: PropertyRow) => ({
+      id: String(image.id),
+      image_url: String(image.image_url),
+      public_id: (image.public_id as string | null) ?? null,
+      is_primary: Boolean(image.is_primary),
+      display_order: Number(image.display_order),
+    }))
+    .sort((a, b) => a.display_order - b.display_order)
 
   return {
     id: String(row.id),
-    owner_id: String(row.owner_id),
+    owner_id: ownerId,
     title: String(row.title),
     description: (row.description as string | null) ?? null,
     accommodation_type: row.accommodation_type,
@@ -51,24 +97,29 @@ function mapProperty(row: PropertyRow, includeDistance = false): Property {
     rental_basis: row.rental_basis,
     member_count: row.member_count ?? null,
     availability_status: row.availability_status,
-    contact_methods: methods,
+    contact_methods: mapContactMethods(row.contact_methods, owner),
     is_available: Boolean(row.is_available),
     status: row.status,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
     owner,
-    images: imageRows.map((image: PropertyRow) => ({
-      id: String(image.id),
-      image_url: String(image.image_url),
-      public_id: (image.public_id as string | null) ?? null,
-      is_primary: Boolean(image.is_primary),
-      display_order: Number(image.display_order),
-    })),
-    straight_line_distance_km:
-      includeDistance && row.straight_line_distance_km !== null && row.straight_line_distance_km !== undefined
-        ? Number(row.straight_line_distance_km)
-        : null,
+    images,
+    straight_line_distance_km: distanceKm,
   }
+}
+
+export async function enrichProperties(
+  supabase: SupabaseClient,
+  rows: PropertyRow[],
+  distances?: Map<string, number>,
+): Promise<Property[]> {
+  const ownerSummaries = await fetchOwnerSummaries(
+    supabase,
+    rows.map((row) => String(row.owner_id)),
+  )
+  return rows.map((row) =>
+    mapPropertyRow(row, ownerSummaries, distances?.get(String(row.id)) ?? null),
+  )
 }
 
 function intParam(value: string | null, fallback: number, min: number, max: number) {
@@ -81,55 +132,90 @@ function intParam(value: string | null, fallback: number, min: number, max: numb
 }
 
 function cleanFacilities(values: string[]) {
-  return [...new Set(values.flatMap((value) => value.split(','))
-    .map((value) => value.trim().replace(/\s+/g, ' '))
-    .filter(Boolean))]
+  return [
+    ...new Set(
+      values
+        .flatMap((value) => value.split(','))
+        .map((value) => value.trim().replace(/\s+/g, ' '))
+        .filter(Boolean),
+    ),
+  ]
 }
 
 const accommodationTypes = [
-  'student_boarding', 'working_boarding', 'private_room', 'shared_room', 'annex',
-  'apartment', 'house', 'hostel', 'guest_house', 'short_term',
+  'student_boarding',
+  'working_boarding',
+  'private_room',
+  'shared_room',
+  'annex',
+  'apartment',
+  'house',
+  'hostel',
+  'guest_house',
+  'short_term',
 ]
 
 function normalizePropertyFields(payload: Record<string, unknown>, create: boolean) {
   const normalized: Record<string, unknown> = {}
   const textFields = ['title', 'district', 'town', 'address'] as const
-  const limits = { title: [3, 200], district: [2, 100], town: [2, 100], address: [4, 255] } as const
+  const limits = {
+    title: [3, 200],
+    district: [2, 100],
+    town: [2, 100],
+    address: [4, 255],
+  } as const
   for (const field of textFields) {
     if (!(field in payload) && !create) continue
     const value = String(payload[field] ?? '').trim().replace(/\s+/g, ' ')
     const [min, max] = limits[field]
     if (value.length < min || value.length > max) {
-      throw new ApiError(422, `${field} must be between ${min} and ${max} characters long.`)
+      throw new ApiError(
+        422,
+        `${field} must be between ${min} and ${max} characters long.`,
+      )
     }
     normalized[field] = value
   }
 
   if ('description' in payload || create) {
-    const description = payload.description === null || payload.description === undefined
-      ? null
-      : String(payload.description).trim() || null
-    if (description && description.length > 5000) throw new ApiError(422, 'Description cannot exceed 5000 characters.')
+    const description =
+      payload.description === null || payload.description === undefined
+        ? null
+        : String(payload.description).trim() || null
+    if (description && description.length > 5000) {
+      throw new ApiError(422, 'Description cannot exceed 5000 characters.')
+    }
     normalized.description = description
   }
   if ('accommodation_type' in payload || create) {
     const type = String(payload.accommodation_type ?? '')
-    if (!accommodationTypes.includes(type)) throw new ApiError(422, 'Invalid accommodation type.')
+    if (!accommodationTypes.includes(type)) {
+      throw new ApiError(422, 'Invalid accommodation type.')
+    }
     normalized.accommodation_type = type
   }
   for (const field of ['monthly_rent', 'security_deposit'] as const) {
     if (!(field in payload) && !create) continue
     const raw = payload[field]
-    if (raw === null && field === 'security_deposit') {
+    if (
+      field === 'security_deposit' &&
+      (raw === null || raw === undefined || raw === '')
+    ) {
       normalized[field] = null
       continue
     }
     const amount = Number(raw)
     const decimalPlaces = String(raw).split('.')[1]?.length ?? 0
-    if (!Number.isFinite(amount) || (field === 'monthly_rent' ? amount <= 0 : amount < 0) || amount > 9_999_999_999.99) {
+    if (
+      !Number.isFinite(amount) ||
+      (field === 'monthly_rent' ? amount <= 0 : amount < 0) ||
+      amount > 9_999_999_999.99
+    ) {
       throw new ApiError(422, `${field} must be a valid non-negative amount.`)
     }
-    if (decimalPlaces > 2) throw new ApiError(422, `${field} cannot have more than 2 decimal places.`)
+    if (decimalPlaces > 2) {
+      throw new ApiError(422, `${field} cannot have more than 2 decimal places.`)
+    }
     normalized[field] = amount
   }
   for (const field of ['latitude', 'longitude'] as const) {
@@ -151,12 +237,16 @@ function normalizePropertyFields(payload: Record<string, unknown>, create: boole
     if (facilityItems.some((item) => typeof item !== 'string')) {
       throw new ApiError(422, 'Facilities must be a list of strings.')
     }
-    const facilities = facilityItems.map((item) => item.trim().replace(/\s+/g, ' ')).filter(Boolean)
-    normalized.facilities = [...new Map(facilities.map((item) => [item.toLowerCase(), item])).values()]
+    const facilities = facilityItems
+      .map((item) => item.trim().replace(/\s+/g, ' '))
+      .filter(Boolean)
+    normalized.facilities = [
+      ...new Map(facilities.map((item) => [item.toLowerCase(), item])).values(),
+    ]
   }
   if ('max_occupants' in payload || create) {
     const value = payload.max_occupants
-    if (value === null || value === undefined) {
+    if (value === null || value === undefined || value === '') {
       normalized.max_occupants = null
     } else {
       const count = Number(value)
@@ -175,7 +265,7 @@ function normalizePropertyFields(payload: Record<string, unknown>, create: boole
   }
   if ('member_count' in payload || create) {
     const value = payload.member_count
-    if (value === null || value === undefined) {
+    if (value === null || value === undefined || value === '') {
       normalized.member_count = null
     } else {
       const count = Number(value)
@@ -194,8 +284,11 @@ function normalizePropertyFields(payload: Record<string, unknown>, create: boole
   }
   if ('contact_methods' in payload || create) {
     const methods = payload.contact_methods ?? ['call']
-    if (!Array.isArray(methods) || methods.length === 0 ||
-        methods.some((method) => method !== 'call' && method !== 'whatsapp')) {
+    if (
+      !Array.isArray(methods) ||
+      methods.length === 0 ||
+      methods.some((method) => method !== 'call' && method !== 'whatsapp')
+    ) {
       throw new ApiError(422, 'Select at least one valid contact method.')
     }
     normalized.contact_methods = [...new Set(methods)]
@@ -207,7 +300,9 @@ function normalizePropertyFields(payload: Record<string, unknown>, create: boole
     } else if (typeof value !== 'boolean') {
       value = String(payload.availability_status ?? 'available') === 'available'
     }
-    if (typeof value !== 'boolean') throw new ApiError(422, 'is_available must be a boolean.')
+    if (typeof value !== 'boolean') {
+      throw new ApiError(422, 'is_available must be a boolean.')
+    }
     normalized.is_available = value
     if (!('availability_status' in payload)) {
       normalized.availability_status = value ? 'available' : 'not_available'
@@ -232,14 +327,20 @@ async function assertOwnerContactMethods(
   if (error) throw new ApiError(500, 'Unable to load owner contact details.')
   if (!owner) throw new ApiError(404, 'Property owner was not found.')
   if (methods.includes('call') && !owner.phone) {
-    throw new ApiError(422, 'Add a mobile number to your profile before enabling calls.')
+    throw new ApiError(
+      422,
+      'Add a mobile number to your profile before enabling calls.',
+    )
   }
   if (methods.includes('whatsapp') && !owner.whatsapp_phone) {
-    throw new ApiError(422, 'Add a WhatsApp number to your profile before enabling WhatsApp.')
+    throw new ApiError(
+      422,
+      'Add a WhatsApp number to your profile before enabling WhatsApp.',
+    )
   }
 }
 
-function haversineKm(
+export function haversineKm(
   latitudeA: number,
   longitudeA: number,
   latitudeB: number,
@@ -266,7 +367,10 @@ export async function getProperty(supabase: SupabaseClient, id: string) {
 
   if (error) throw new ApiError(500, 'Unable to load the property.')
   if (!data) throw new ApiError(404, `Property with ID ${id} was not found.`)
-  return mapProperty(data as unknown as PropertyRow)
+  const [property] = await enrichProperties(supabase, [
+    data as unknown as PropertyRow,
+  ])
+  return property
 }
 
 export async function listProperties(
@@ -356,8 +460,14 @@ export async function listProperties(
     if (lat !== null && lng !== null) {
       latitude = Number(lat)
       longitude = Number(lng)
-      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
-          !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      if (
+        !Number.isFinite(latitude) ||
+        latitude < -90 ||
+        latitude > 90 ||
+        !Number.isFinite(longitude) ||
+        longitude < -180 ||
+        longitude > 180
+      ) {
         throw new ApiError(422, 'Coordinates are outside the valid range.')
       }
     }
@@ -367,99 +477,125 @@ export async function listProperties(
   const usesProximitySearch =
     request.nextUrl.pathname.endsWith('/search/properties') ||
     request.nextUrl.pathname.endsWith('/locations/nearby-properties')
-  if (latitude !== null && effectiveRadius === null && usesProximitySearch) effectiveRadius = 5
+  if (latitude !== null && effectiveRadius === null && usesProximitySearch) {
+    effectiveRadius = 5
+  }
   if (effectiveRadius !== null && latitude === null) {
-    throw new ApiError(400, 'Provide a landmark_id or coordinates when specifying radius_km.')
+    throw new ApiError(
+      400,
+      'Provide a landmark_id or coordinates when specifying radius_km.',
+    )
   }
-
-  const select = PROPERTY_SELECT
-
-  let query = supabase.from('properties').select(select)
-  if (owner) {
-    query = query.eq('owner_id', owner.id)
-  } else {
-    query = query.in('status', ['approved', 'pending'])
-  }
-
-  const { data: rows, error } = await query
-  if (error) throw new ApiError(500, 'Unable to load properties.')
-
-  let items = ((rows as unknown as PropertyRow[]) ?? [])
-    .filter((row) => {
-      if (!owner) {
-        const subscriptions = row.subscriptions ?? []
-        const hasActive = subscriptions.some(
-          (subscription: any) =>
-            subscription.status === 'active' &&
-            new Date(subscription.ends_at).getTime() >= Date.now(),
-        )
-        if (subscriptions.length > 0 && !hasActive) return false
-      }
-
-      if (types.length > 0 && !types.includes(row.accommodation_type)) return false
-      if (district && !String(row.district).toLowerCase().includes(district.toLowerCase())) return false
-      if (town && !String(row.town).toLowerCase().includes(town.toLowerCase())) return false
-
-      if (availability === 'true' || availability === 'false') {
-        if (Boolean(row.is_available) !== (availability === 'true')) return false
-      } else if (availableOnly && !row.is_available) {
-        return false
-      }
-
-      if (minRentValue !== null && Number(row.monthly_rent) < minRentValue) return false
-      if (maxRentValue !== null && Number(row.monthly_rent) > maxRentValue) return false
-
-      if (facilities.length > 0) {
-        const propertyFacilities = (row.facilities ?? []).map((facility: string) =>
-          String(facility).toLowerCase(),
-        )
-        if (!facilities.every((facility) => propertyFacilities.includes(facility.toLowerCase()))) {
-          return false
-        }
-      }
-
-      if (queryText) {
-        const haystack = [
-          row.title,
-          row.description,
-          row.address,
-          row.town,
-          row.district,
-        ].filter(Boolean).join(' ').toLowerCase()
-        if (!haystack.includes(queryText.toLowerCase())) return false
-      }
-
-      if (latitude !== null && longitude !== null && effectiveRadius !== null) {
-        const distance = haversineKm(
-          latitude,
-          longitude,
-          Number(row.latitude),
-          Number(row.longitude),
-        )
-        if (distance > effectiveRadius) return false
-      }
-
-      return true
-    })
-    .map((row) => mapProperty(row, latitude !== null && longitude !== null))
 
   const sortBy = params.get('sort_by') ?? (latitude !== null ? 'distance' : 'newest')
   if (!['newest', 'rent_asc', 'rent_desc', 'distance'].includes(sortBy)) {
     throw new ApiError(422, 'Invalid sort_by value.')
   }
 
+  let query = supabase
+    .from('properties')
+    .select(owner ? PROPERTY_SELECT : PROPERTY_PUBLIC_SELECT)
+
+  if (owner) {
+    query = query.eq('owner_id', owner.id)
+  } else {
+    query = query.eq('status', 'approved')
+  }
+
+  // Push selective filters into SQL/PostgREST instead of fetching the entire table unfiltered.
+  if (types.length > 0) query = query.in('accommodation_type', types)
+  if (district) query = query.ilike('district', `%${escapeLike(district)}%`)
+  if (town) query = query.ilike('town', `%${escapeLike(town)}%`)
+  if (availability === 'true' || availability === 'false') {
+    query = query.eq('is_available', availability === 'true')
+  } else if (availableOnly) {
+    query = query.eq('is_available', true)
+  }
+  if (minRentValue !== null) query = query.gte('monthly_rent', minRentValue)
+  if (maxRentValue !== null) query = query.lte('monthly_rent', maxRentValue)
+
+  const { data: rows, error } = await query
+  if (error) throw new ApiError(500, 'Unable to load properties.')
+
+  const nowMs = Date.now()
+  const distances = new Map<string, number>()
+
+  const filteredRows = ((rows as unknown as PropertyRow[]) ?? []).filter((row) => {
+    if (!owner) {
+      const subscriptions = Array.isArray(row.subscriptions)
+        ? row.subscriptions
+        : []
+      const hasActive = subscriptions.some(
+        (subscription: any) =>
+          subscription.status === 'active' &&
+          new Date(subscription.ends_at).getTime() >= nowMs,
+      )
+      if (subscriptions.length > 0 && !hasActive) return false
+    }
+
+    if (facilities.length > 0) {
+      const propertyFacilities = (row.facilities ?? []).map((facility: string) =>
+        String(facility).toLowerCase(),
+      )
+      if (
+        !facilities.every((facility) =>
+          propertyFacilities.includes(facility.toLowerCase()),
+        )
+      ) {
+        return false
+      }
+    }
+
+    if (queryText) {
+      const haystack = [
+        row.title,
+        row.description,
+        row.address,
+        row.town,
+        row.district,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      if (!haystack.includes(queryText.toLowerCase())) return false
+    }
+
+    if (latitude !== null && longitude !== null) {
+      const distance = haversineKm(
+        latitude,
+        longitude,
+        Number(row.latitude),
+        Number(row.longitude),
+      )
+      distances.set(String(row.id), distance)
+      if (effectiveRadius !== null && distance > effectiveRadius) return false
+    }
+
+    return true
+  })
+
+  const items = await enrichProperties(supabase, filteredRows, distances)
+
   if (sortBy === 'rent_asc') {
-    items.sort((a, b) => Number(a.monthly_rent) - Number(b.monthly_rent) || b.id.localeCompare(a.id))
+    items.sort(
+      (a, b) =>
+        Number(a.monthly_rent) - Number(b.monthly_rent) || b.id.localeCompare(a.id),
+    )
   } else if (sortBy === 'rent_desc') {
-    items.sort((a, b) => Number(b.monthly_rent) - Number(a.monthly_rent) || b.id.localeCompare(a.id))
+    items.sort(
+      (a, b) =>
+        Number(b.monthly_rent) - Number(a.monthly_rent) || b.id.localeCompare(a.id),
+    )
   } else if (sortBy === 'distance' && latitude !== null && longitude !== null) {
-    items.sort((a, b) =>
-      (a.straight_line_distance_km ?? Infinity) -
-        (b.straight_line_distance_km ?? Infinity) || b.id.localeCompare(a.id),
+    items.sort(
+      (a, b) =>
+        (a.straight_line_distance_km ?? Infinity) -
+          (b.straight_line_distance_km ?? Infinity) || b.id.localeCompare(a.id),
     )
   } else {
-    items.sort((a, b) =>
-      b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
+    items.sort(
+      (a, b) =>
+        b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
     )
   }
 
@@ -474,6 +610,10 @@ export async function listProperties(
     ...(searchCenter ? { search_center: searchCenter } : {}),
     ...(effectiveRadius !== null ? { radius_km: effectiveRadius } : {}),
   }
+}
+
+function escapeLike(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')
 }
 
 function radiusValue(value: string | null): number | null {
@@ -515,7 +655,7 @@ export async function createProperty(
       availability_status: data.availability_status,
       contact_methods: data.contact_methods,
       is_available: data.is_available,
-      status: 'approved',
+      status: 'pending',
     })
     .select(PROPERTY_SELECT)
     .single()
@@ -540,7 +680,10 @@ export async function createProperty(
     throw new ApiError(500, 'Unable to create the free trial subscription.')
   }
 
-  return mapProperty(inserted as unknown as PropertyRow)
+  const [property] = await enrichProperties(supabase, [
+    inserted as unknown as PropertyRow,
+  ])
+  return property
 }
 
 export async function updateProperty(
@@ -552,14 +695,30 @@ export async function updateProperty(
   const owner = await requireRole(supabase, request, 'owner')
   const current = await getProperty(supabase, propertyId)
   if (current.owner_id !== owner.id) {
-    throw new ApiError(403, 'You do not have permission to modify another owner\'s property.')
+    throw new ApiError(
+      403,
+      "You do not have permission to modify another owner's property.",
+    )
   }
 
   const allowed = new Set([
-    'title', 'description', 'accommodation_type', 'monthly_rent', 'security_deposit',
-    'district', 'town', 'address', 'latitude', 'longitude', 'facilities',
-    'max_occupants', 'rental_basis', 'member_count', 'availability_status',
-    'contact_methods', 'is_available',
+    'title',
+    'description',
+    'accommodation_type',
+    'monthly_rent',
+    'security_deposit',
+    'district',
+    'town',
+    'address',
+    'latitude',
+    'longitude',
+    'facilities',
+    'max_occupants',
+    'rental_basis',
+    'member_count',
+    'availability_status',
+    'contact_methods',
+    'is_available',
   ])
   const data = normalizePropertyFields(payload, false)
   if (data.contact_methods) {
@@ -580,7 +739,10 @@ export async function updateProperty(
     .single()
 
   if (error) throw new ApiError(500, 'Unable to update the property.')
-  return mapProperty(updated as unknown as PropertyRow)
+  const [property] = await enrichProperties(supabase, [
+    updated as unknown as PropertyRow,
+  ])
+  return property
 }
 
 export async function ownerProperties(
@@ -599,7 +761,10 @@ export async function assertPropertyOwner(
   const owner = await requireRole(supabase, request, 'owner')
   const property = await getProperty(supabase, propertyId)
   if (property.owner_id !== owner.id) {
-    throw new ApiError(403, 'You do not have permission to modify another owner\'s property.')
+    throw new ApiError(
+      403,
+      "You do not have permission to modify another owner's property.",
+    )
   }
   return { owner, property }
 }

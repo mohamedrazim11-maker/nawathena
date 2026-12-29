@@ -41,8 +41,10 @@ export function PropertyFormPage() {
     useState<AccommodationType>('student_boarding')
   const [monthlyRent, setMonthlyRent] = useState('')
   const [securityDeposit, setSecurityDeposit] = useState('')
+  const [createdPropertyId, setCreatedPropertyId] = useState<string | null>(null)
+  const effectivePropertyId = id ?? createdPropertyId
   const [district, setDistrict] = useState('Colombo')
-  const [town, setTown] = useState('')
+  const [town, setTown] = useState(SRI_LANKA_DISTRICT_CITIES.Colombo?.[0] || 'Colombo')
   const [address, setAddress] = useState('')
   const [latitude, setLatitude] = useState('6.9271')
   const [longitude, setLongitude] = useState('79.8612')
@@ -52,7 +54,11 @@ export function PropertyFormPage() {
   const [availabilityStatus, setAvailabilityStatus] =
     useState<PropertyAvailabilityStatus>('available')
   const [contactMethods, setContactMethods] =
-    useState<PropertyContactMethod[]>(['call'])
+    useState<PropertyContactMethod[]>(() => {
+      if (user?.phone) return ['call']
+      if (user?.whatsapp_phone) return ['whatsapp']
+      return []
+    })
   const [facilities, setFacilities] = useState<string[]>(['Wi-Fi'])
   const [customFacility, setCustomFacility] = useState('')
   const [description, setDescription] = useState('')
@@ -204,19 +210,34 @@ export function PropertyFormPage() {
     setIsSubmitting(true)
     try {
       const saved =
-        isEditMode && id
-          ? await propertyService.updateProperty(id, payload)
+        effectivePropertyId
+          ? await propertyService.updateProperty(effectivePropertyId, payload)
           : await propertyService.createProperty(payload)
 
+      if (!id) {
+        setCreatedPropertyId(saved.id)
+      }
+
       if (queuedImages.length > 0) {
-        await propertyService.uploadPropertyImages(
-          saved.id,
-          queuedImages.map((item) => item.file),
-        )
-        for (const item of queuedImages) {
-          URL.revokeObjectURL(item.previewUrl)
+        try {
+          const uploaded = await propertyService.uploadPropertyImages(
+            saved.id,
+            queuedImages.map((item) => item.file),
+          )
+          setExistingImages(uploaded.images)
+          for (const item of queuedImages) {
+            URL.revokeObjectURL(item.previewUrl)
+          }
+          setQueuedImages([])
+        } catch (imgErr) {
+          setSubmitError(
+            extractApiErrorMessage(
+              imgErr,
+              t('Your listing was saved, but image upload failed. Retry to upload the images without creating a duplicate listing.'),
+            ),
+          )
+          return
         }
-        setQueuedImages([])
       }
 
       navigate(`/properties/${saved.id}`, { replace: true })
@@ -542,7 +563,7 @@ export function PropertyFormPage() {
             </div>
 
             <PropertyImageManager
-              propertyId={isEditMode && id ? id : undefined}
+              propertyId={effectivePropertyId ?? undefined}
               existingImages={existingImages}
               queuedImages={queuedImages}
               onExistingImagesChange={setExistingImages}

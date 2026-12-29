@@ -14,6 +14,7 @@ import { AdminPropertiesPage } from './client-pages/AdminPropertiesPage'
 import { AdminReportsPage } from './client-pages/AdminReportsPage'
 import { AdminSubscriptionsPage } from './client-pages/AdminSubscriptionsPage'
 import { AdminUsersPage } from './client-pages/AdminUsersPage'
+import { AuthConfirmPage } from './client-pages/AuthConfirmPage'
 import { ContactPage } from './client-pages/ContactPage'
 import { CustomerDashboardPage } from './client-pages/CustomerDashboardPage'
 import { CustomerInquiriesPage } from './client-pages/CustomerInquiriesPage'
@@ -62,6 +63,7 @@ export function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/adminNawathen/login" element={<AdminLoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/auth/confirm" element={<AuthConfirmPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
 

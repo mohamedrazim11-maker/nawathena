@@ -118,9 +118,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const loginAdmin = useCallback(
     async (payload: AdminLoginPayload): Promise<User> => {
       const result = await authService.adminLogin(payload)
+      if (!result.user) {
+        throw new Error('Invalid administrator credentials.')
+      }
       setPendingRoleSelection([])
       setUser(result.user)
-      return result.user!
+      return result.user
     },
     [],
   )

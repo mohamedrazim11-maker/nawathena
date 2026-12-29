@@ -26,14 +26,16 @@ import {
   PROPERTY_SELECT,
   assertPropertyOwner,
   createProperty,
+  enrichProperties,
   getProperty,
+  haversineKm,
   listProperties,
   ownerProperties,
   updateProperty,
 } from './properties'
 import { getAdminClient } from './admin'
+import { enforceRateLimit } from './rateLimit'
 import { COMMON_FACILITIES } from '@/types/property'
-import type { AccommodationType, RentalBasis, PropertyAvailabilityStatus, PropertyStatus } from '@/types/property'
 
 type Context = { params: Promise<{ segments: string[] }> }
 
@@ -115,8 +117,6 @@ function subscriptionRows(
       .update({ status: 'expired', updated_at: new Date().toISOString() })
       .eq('status', 'active')
       .lt('ends_at', new Date().toISOString())
-      .select('id')
-      .maybeSingle()
 
     let query = supabase
       .from('subscriptions')
@@ -233,66 +233,20 @@ function favouriteRows(supabase: SupabaseClient, userId: string) {
       .order('id', { ascending: false })
 
     if (error) throw new ApiError(500, 'Unable to load favourites.')
-    return ((data as unknown as Record<string, unknown>[]) ?? []).map((row) => ({
+    const rows = (data as unknown as Record<string, unknown>[]) ?? []
+    const rawProperties = rows
+      .map((row) => row.property as Record<string, unknown> | null)
+      .filter((prop): prop is Record<string, unknown> => Boolean(prop))
+    const enriched = await enrichProperties(supabase, rawProperties)
+    const propertyById = new Map(enriched.map((prop) => [prop.id, prop]))
+
+    return rows.map((row) => ({
       ...row,
-      property: row.property
-        ? mapPropertyRow(row.property as Record<string, unknown>)
+      property: row.property_id
+        ? propertyById.get(String(row.property_id)) ?? null
         : null,
     })) as unknown as Record<string, unknown>[]
   })()
-}
-
-function mapPropertyRow(row: Record<string, unknown>): import('@/types/property').Property {
-  const ownerRow = Array.isArray(row.owner) ? row.owner[0] ?? null : row.owner
-  const imageRows = Array.isArray(row.images) ? row.images : []
-  const owner = ownerRow
-    ? {
-        id: String(ownerRow.id),
-        full_name: String(ownerRow.full_name),
-        has_mobile_number: Boolean(ownerRow.phone),
-        has_secondary_number: Boolean(ownerRow.secondary_phone),
-        has_whatsapp_number: Boolean(ownerRow.whatsapp_phone),
-      }
-    : null
-  const methods: Array<'call' | 'whatsapp'> = (row.contact_methods as Array<'call' | 'whatsapp'> ?? []).filter(
-    (method) =>
-      method === 'call' && ownerRow?.phone ||
-      method === 'whatsapp' && ownerRow?.whatsapp_phone,
-  )
-
-  return {
-    id: String(row.id),
-    owner_id: String(row.owner_id),
-    title: String(row.title),
-    description: (row.description as string | null) ?? null,
-    accommodation_type: row.accommodation_type as AccommodationType,
-    monthly_rent: row.monthly_rent as string | number,
-    security_deposit: (row.security_deposit as string | number | null) ?? null,
-    district: String(row.district),
-    town: String(row.town),
-    address: String(row.address),
-    latitude: Number(row.latitude),
-    longitude: Number(row.longitude),
-    facilities: Array.isArray(row.facilities) ? (row.facilities as string[]) : [],
-    max_occupants: (row.max_occupants as number | null) ?? null,
-    rental_basis: row.rental_basis as RentalBasis,
-    member_count: (row.member_count as number | null) ?? null,
-    availability_status: row.availability_status as PropertyAvailabilityStatus,
-    contact_methods: methods,
-    is_available: Boolean(row.is_available),
-    status: row.status as PropertyStatus,
-    created_at: String(row.created_at),
-    updated_at: String(row.updated_at),
-    owner,
-    images: imageRows.map((image: Record<string, unknown>) => ({
-      id: String(image.id),
-      image_url: String(image.image_url),
-      public_id: (image.public_id as string | null) ?? null,
-      is_primary: Boolean(image.is_primary),
-      display_order: Number(image.display_order),
-    })),
-    straight_line_distance_km: null,
-  }
 }
 
 function toAuthResponse(result: AuthResult) {
@@ -321,7 +275,6 @@ function toAuthResponse(result: AuthResult) {
   }
 
   return {
-    access_token: result.session.access_token,
     token_type: 'bearer',
     expires_in: Math.max(
       0,
@@ -332,13 +285,6 @@ function toAuthResponse(result: AuthResult) {
     requires_role_selection: false,
     available_roles: result.availableRoles,
   }
-}
-
-function subscriptionSummaryForOwner(supabase: SupabaseClient, ownerId: string) {
-  return (async () => {
-    const rows = await subscriptionRows(supabase, { ownerId })
-    return subscriptionSummaryFromRows(rows)
-  })()
 }
 
 async function receivedInquiryRows(supabase: SupabaseClient, ownerId: string) {
@@ -408,19 +354,24 @@ const DEFAULT_LANDMARKS = [
   { name: 'Dehiwala Mount Lavinia', category: 'other', district: 'Western', town: 'Dehiwala', latitude: 6.827, longitude: 79.834 },
 ]
 
+function sanitizeFilterTerm(value: string): string {
+  return value.replace(/[,().%*_\\]/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
 async function listLandmarks(
   supabase: SupabaseClient,
   request: NextRequest,
 ) {
   const params = request.nextUrl.searchParams
-  const category = params.get('category')
+  const category = params.get('category')?.trim() || ''
   const district = params.get('district')?.trim() || ''
-  const queryText = params.get('q')?.trim() || ''
+  const queryText = sanitizeFilterTerm(params.get('q') ?? '')
+  const hasFilters = Boolean(category || district || queryText)
 
   const select = 'id,name,category,district,town,latitude,longitude,created_at,updated_at'
   let query = supabase.from('landmarks').select(select)
   if (category) query = query.eq('category', category)
-  if (district) query = query.ilike('district', `%${district}%`)
+  if (district) query = query.ilike('district', `%${sanitizeFilterTerm(district)}%`)
   if (queryText) {
     query = query.or(
       `name.ilike.%${queryText}%,town.ilike.%${queryText}%,district.ilike.%${queryText}%`,
@@ -433,7 +384,8 @@ async function listLandmarks(
 
   let items = data ?? []
 
-  if (items.length === 0) {
+  // Only seed default landmarks when an unfiltered request sees an empty table.
+  if (items.length === 0 && !hasFilters) {
     const { error: seedError } = await supabase.from('landmarks').insert(
       DEFAULT_LANDMARKS.map((landmark) => ({
         name: landmark.name,
@@ -445,44 +397,16 @@ async function listLandmarks(
       })),
     )
     if (!seedError) {
-      const { data: seeded } = await supabase.from('landmarks').select(select).order('category').order('name')
+      const { data: seeded } = await supabase
+        .from('landmarks')
+        .select(select)
+        .order('category')
+        .order('name')
       items = seeded ?? []
     }
   }
 
-  if (items.length === 0) {
-    items = DEFAULT_LANDMARKS.map((landmark, index) => ({
-      id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-      name: landmark.name,
-      category: landmark.category,
-      district: landmark.district,
-      town: landmark.town,
-      latitude: landmark.latitude,
-      longitude: landmark.longitude,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }))
-  }
-
   return { items, total: items.length }
-}
-
-function haversineKm(
-  latitudeA: number,
-  longitudeA: number,
-  latitudeB: number,
-  longitudeB: number,
-): number {
-  const radius = 6371
-  const toRadians = (value: number) => (value * Math.PI) / 180
-  const dLat = toRadians(latitudeB - latitudeA)
-  const dLon = toRadians(longitudeB - longitudeA)
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRadians(latitudeA)) *
-      Math.cos(toRadians(latitudeB)) *
-      Math.sin(dLon / 2) ** 2
-  return 2 * radius * Math.asin(Math.sqrt(a))
 }
 
 async function uploadPropertyImages(
@@ -519,6 +443,14 @@ async function uploadPropertyImages(
   if (existingError) throw new ApiError(500, 'Unable to load property images.')
 
   const cloudinary = await import('cloudinary')
+  if (
+    !process.env.CLOUDINARY_URL &&
+    (!process.env.CLOUDINARY_CLOUD_NAME ||
+      !process.env.CLOUDINARY_API_KEY ||
+      !process.env.CLOUDINARY_API_SECRET)
+  ) {
+    throw new ApiError(503, 'Image upload storage is not configured on the server.')
+  }
 
   const startOrder = (existingImages ?? []).length
   const firstIsPrimary = (existingImages ?? []).length === 0
@@ -527,16 +459,31 @@ async function uploadPropertyImages(
   for (let index = 0; index < files.length; index += 1) {
     const file = files[index]
     const publicId = `${propertyId}-${Date.now()}-${index}`
-    const { data: uploadResult, error: uploadError } = await cloudinary.v2.uploader.upload(
-      `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`,
-      {
-        folder: `nawathena/properties/${propertyId}`,
-        public_id: publicId,
-        resource_type: 'image',
-        type: 'upload',
-      },
-    )
-    if (uploadError) throw new ApiError(500, 'Unable to upload the image to storage.')
+    let uploadResult: { secure_url: string; public_id: string }
+    try {
+      uploadResult = await cloudinary.v2.uploader.upload(
+        `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`,
+        {
+          folder: `nawathena/properties/${propertyId}`,
+          public_id: publicId,
+          resource_type: 'image',
+          type: 'upload',
+        },
+      )
+    } catch {
+      await Promise.all(
+        rows.map((row) =>
+          row.public_id
+            ? cloudinary.v2.uploader.destroy(String(row.public_id)).catch(() => undefined)
+            : Promise.resolve(undefined),
+        ),
+      )
+      throw new ApiError(500, 'Unable to upload the image to storage.')
+    }
+
+    if (!uploadResult?.secure_url || !uploadResult?.public_id) {
+      throw new ApiError(500, 'Unable to upload the image to storage.')
+    }
 
     rows.push({
       property_id: propertyId,
@@ -547,39 +494,24 @@ async function uploadPropertyImages(
     })
   }
 
-  const { data: inserted, error: insertError } = await supabase
+  const { error: insertError } = await supabase
     .from('property_images')
     .insert(rows)
-    .select('id,image_url,public_id,is_primary,display_order')
 
-    if (insertError) {
-      await Promise.all(
-        rows.map(async (row) =>
-          row.public_id
-            ? cloudinary.v2.uploader.destroy(String(row.public_id)).catch(() => undefined)
-            : undefined,
-        ),
-      )
-      throw new ApiError(500, 'Unable to store property images.')
-    }
-
-  const { data: images, error: imageError } = await supabase
-    .from('property_images')
-    .select('id,image_url,public_id,is_primary,display_order')
-    .eq('property_id', propertyId)
-    .order('display_order')
-
-  if (imageError) throw new ApiError(500, 'Unable to load property images.')
+  if (insertError) {
+    await Promise.all(
+      rows.map(async (row) =>
+        row.public_id
+          ? cloudinary.v2.uploader.destroy(String(row.public_id)).catch(() => undefined)
+          : undefined,
+      ),
+    )
+    throw new ApiError(500, 'Unable to store property images.')
+  }
 
   return {
     property_id: propertyId,
-    images: (images ?? []).map((image) => ({
-      id: String(image.id),
-      image_url: image.image_url,
-      public_id: image.public_id ?? null,
-      is_primary: Boolean(image.is_primary),
-      display_order: Number(image.display_order),
-    })),
+    images: await propertyImages(supabase, propertyId),
   }
 }
 
@@ -605,7 +537,12 @@ async function reorderImages(
   propertyId: string,
   imageIds: string[],
 ) {
-  if (imageIds.length === 0) return propertyImages(supabase, propertyId)
+  if (imageIds.length === 0) {
+    return {
+      property_id: propertyId,
+      images: await propertyImages(supabase, propertyId),
+    }
+  }
 
   for (const [index, imageId] of imageIds.entries()) {
     const { error } = await supabase
@@ -616,7 +553,10 @@ async function reorderImages(
     if (error) throw new ApiError(500, 'Unable to reorder property images.')
   }
 
-  return propertyImages(supabase, propertyId)
+  return {
+    property_id: propertyId,
+    images: await propertyImages(supabase, propertyId),
+  }
 }
 
 async function adminCreateUser(supabase: SupabaseClient, payload: Record<string, unknown>) {
@@ -754,7 +694,12 @@ async function adminUpdateUser(
   if ('phone' in payload) updates.phone = normalizePhone(payload.phone)
   if ('secondary_phone' in payload) updates.secondary_phone = normalizePhone(payload.secondary_phone)
   if ('whatsapp_phone' in payload) updates.whatsapp_phone = normalizePhone(payload.whatsapp_phone)
-  if ('role' in payload) updates.role = payload.role
+  if ('role' in payload) {
+    if (!['customer', 'owner', 'admin'].includes(String(payload.role))) {
+      throw new ApiError(422, 'Invalid role.')
+    }
+    updates.role = payload.role
+  }
   if ('is_active' in payload) updates.is_active = Boolean(payload.is_active)
   if ('is_verified' in payload) updates.is_verified = Boolean(payload.is_verified)
 
@@ -762,13 +707,10 @@ async function adminUpdateUser(
 
   const role = (updates.role as 'customer' | 'owner' | 'admin') ?? current.role
   const isActive = (updates.is_active as boolean) ?? current.is_active
-  if (current.role === 'admin' && current.is_active) {
-    if ((role !== 'admin' || !isActive) && userId === admin.id) {
-      throw new ApiError(400, 'You cannot deactivate your own administrator account.')
+  if (current.role === 'admin' && current.is_active && (role !== 'admin' || !isActive)) {
+    if (userId === admin.id) {
+      throw new ApiError(400, 'You cannot deactivate or demote your own administrator account.')
     }
-  }
-
-  if (role === 'admin' && (!isActive || role !== current.role)) {
     const { data: activeAdmins } = await supabase
       .from('profiles')
       .select('id')
@@ -845,16 +787,47 @@ async function handleApiRequest(
   supabase: SupabaseClient,
 ): Promise<Response> {
   const { segments } = await context.params
-  const [resource, sub, subId, action] = segments
+  const [resource, sub, subId] = segments
   const body = await readBody(request)
 
   if (resource === 'health' && !sub && request.method === 'GET') {
-    const { error } = await supabase.from('profiles').select('id', { count: 'exact', head: true })
+    const { error } = await supabase.from('properties').select('id', { count: 'exact', head: true })
     if (error) return json({ status: 'error', detail: 'Database is unavailable.' }, 503)
     return json({ status: 'ok', database: 'supabase', generated_at: new Date().toISOString() })
   }
 
+  if (resource === 'contact' && !sub && request.method === 'POST') {
+    enforceRateLimit(request, 'contact', 10, 60_000)
+    const senderName = String(body.name ?? '').trim()
+    const senderEmail = String(body.email ?? '').trim().toLowerCase()
+    const subject = String(body.subject ?? '').trim()
+    const message = String(body.message ?? '').trim()
+
+    if (senderName.length < 2 || senderName.length > 120) {
+      throw new ApiError(422, 'Please enter your name (2 to 120 characters).')
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail)) {
+      throw new ApiError(422, 'Please enter a valid email address.')
+    }
+    if (subject.length < 2 || subject.length > 160) {
+      throw new ApiError(422, 'Please enter a subject (2 to 160 characters).')
+    }
+    if (message.length < 5 || message.length > 5000) {
+      throw new ApiError(422, 'Message must be between 5 and 5000 characters.')
+    }
+
+    const { error } = await supabase.from('contact_messages').insert({
+      sender_name: senderName,
+      sender_email: senderEmail,
+      subject,
+      message,
+    })
+    if (error) throw new ApiError(500, 'Unable to send your message. Please try again later.')
+    return json({ message: 'Thank you for reaching out. Our support team will respond shortly.' }, 201)
+  }
+
   if (resource === 'auth' && request.method === 'POST') {
+    enforceRateLimit(request, 'auth', 20, 60_000)
     if (sub === 'register' && !subId) {
       const result = await registerWithSupabase(
         supabase,
@@ -1097,13 +1070,13 @@ async function handleApiRequest(
     return json(await uploadPropertyImages(supabase, request, sub), 201)
   }
 
-  if (resource === 'properties' && sub && isUuid(sub) && request.method === 'PUT' && segments[2] === 'images') {
+  if (resource === 'properties' && sub && isUuid(sub) && request.method === 'PUT' && segments[2] === 'images' && (!segments[3] || segments[3] === 'reorder')) {
     const imageIds = Array.isArray(body.image_ids) ? body.image_ids.map(String) : []
     await assertPropertyOwner(supabase, request, sub)
     return json(await reorderImages(supabase, sub, imageIds))
   }
 
-  if (resource === 'properties' && sub && isUuid(sub) && request.method === 'PATCH' && segments[2] === 'images' && isUuid(segments[3])) {
+  if (resource === 'properties' && sub && isUuid(sub) && request.method === 'PATCH' && segments[2] === 'images' && isUuid(segments[3]) && (!segments[4] || segments[4] === 'primary')) {
     const imageId = idFrom(segments[3], 'image ID')
     await assertPropertyOwner(supabase, request, sub)
     const { data: images } = await supabase
@@ -1117,18 +1090,18 @@ async function handleApiRequest(
 
     const { error } = await supabase
       .from('property_images')
-      .update({ is_primary: true })
+      .update({ is_primary: false })
       .eq('property_id', sub)
 
     if (error) throw new ApiError(500, 'Unable to update property images.')
     const { error: primaryError } = await supabase
       .from('property_images')
-      .update({ is_primary: false })
+      .update({ is_primary: true })
       .eq('id', imageId)
       .eq('property_id', sub)
 
     if (primaryError) throw new ApiError(500, 'Unable to update property images.')
-    return json({ images: await propertyImages(supabase, sub) })
+    return json({ property_id: sub, images: await propertyImages(supabase, sub) })
   }
 
   if (resource === 'properties' && sub && isUuid(sub) && request.method === 'DELETE' && segments[2] === 'images' && isUuid(segments[3])) {
@@ -1164,21 +1137,15 @@ async function handleApiRequest(
       .eq('property_id', sub)
       .order('display_order')
 
-    if (images?.some((row) => row.is_primary)) {
-      const { error } = await supabase
-        .from('property_images')
-        .update({ is_primary: false })
-        .eq('property_id', sub)
-      if (error) throw new ApiError(500, 'Unable to update property images.')
-    } else if (images && images.length > 0) {
-      const { error } = await supabase
+    if (images && images.length > 0 && !images.some((row) => row.is_primary)) {
+      const { error: promoteError } = await supabase
         .from('property_images')
         .update({ is_primary: true })
         .eq('id', String(images[0].id))
-      if (error) throw new ApiError(500, 'Unable to update property images.')
+      if (promoteError) throw new ApiError(500, 'Unable to update property images.')
     }
 
-    return json({ images: await propertyImages(supabase, sub) })
+    return json({ property_id: sub, images: await propertyImages(supabase, sub) })
   }
 
   if (resource === 'properties' && sub && isUuid(sub) && request.method === 'GET' && !segments[2]) {
@@ -1232,10 +1199,14 @@ async function handleApiRequest(
       .select(PROPERTY_SELECT)
       .single()
     if (error) throw new ApiError(500, 'Unable to update property availability.')
-    return json(mapPropertyRow(updated))
+    const [enriched] = await enrichProperties(supabase, [
+      updated as unknown as Record<string, unknown>,
+    ])
+    return json(enriched)
   }
 
   if (resource === 'properties' && sub && isUuid(sub) && request.method === 'POST' && segments[2] === 'report') {
+    enforceRateLimit(request, 'report', 10, 60_000)
     const user = await currentUser(supabase, request)
     const property = await getProperty(supabase, sub)
     if (property.owner_id === user.id) {
@@ -1259,10 +1230,12 @@ async function handleApiRequest(
       .single()
 
     if (error) throw new ApiError(500, 'Unable to submit the report.')
-    return json(await reportRows(supabase, (query) => query.eq('id', String(report.id))), 201)
+    const [hydrated] = await reportRows(supabase, (query) => query.eq('id', String(report.id)))
+    return json(hydrated ?? report, 201)
   }
 
   if (resource === 'properties' && sub && isUuid(sub) && request.method === 'POST' && segments[2] === 'contact') {
+    enforceRateLimit(request, 'contact-owner', 15, 60_000)
     const user = await currentUser(supabase, request)
     const property = await getProperty(supabase, sub)
     if (property.owner_id === user.id) {
@@ -1273,20 +1246,19 @@ async function handleApiRequest(
       throw new ApiError(422, 'method must be either call or whatsapp.')
     }
 
-    const { data: ownerProfile } = await supabase
-      .from('profiles')
-      .select('phone,whatsapp_phone')
-      .eq('id', property.owner_id)
-      .maybeSingle()
-
-    if (method === 'call' && !ownerProfile?.phone) {
+    if (method === 'call' && property.owner && !property.owner.has_mobile_number) {
       throw new ApiError(422, 'This owner has not provided a contact number for calls.')
     }
-    if (method === 'whatsapp' && !ownerProfile?.whatsapp_phone) {
+    if (method === 'whatsapp' && property.owner && !property.owner.has_whatsapp_number) {
       throw new ApiError(422, 'This owner has not provided a WhatsApp number.')
     }
 
-    const message = String(body.message ?? '').trim()
+    const rawMessage = typeof body.message === 'string' ? body.message.trim() : ''
+    const message =
+      rawMessage ||
+      (method === 'whatsapp'
+        ? 'Requested WhatsApp contact through Nawathena.'
+        : 'Requested a phone call through Nawathena.')
     if (message.length < 5) throw new ApiError(422, 'Message must be at least 5 characters long.')
 
     const { data: inquiry, error } = await supabase
@@ -1296,7 +1268,7 @@ async function handleApiRequest(
         sender_id: user.id,
         sender_name: user.full_name,
         sender_email: user.email,
-        sender_phone: user.phone,
+        sender_phone: user.phone ?? null,
         message,
         contact_method: method,
       })
@@ -1304,7 +1276,8 @@ async function handleApiRequest(
       .single()
 
     if (error) throw new ApiError(500, 'Unable to start the contact request.')
-    return json(await inquiryRows(supabase, (query) => query.eq('id', String(inquiry.id))), 201)
+    const [hydrated] = await inquiryRows(supabase, (query) => query.eq('id', String(inquiry.id)))
+    return json(hydrated ?? inquiry, 201)
   }
 
   if (resource === 'favourites' && !sub && request.method === 'GET') {
@@ -1359,6 +1332,7 @@ async function handleApiRequest(
   }
 
   if (resource === 'inquiries' && !sub && request.method === 'POST') {
+    enforceRateLimit(request, 'inquiries', 15, 60_000)
     const user = await currentUser(supabase, request)
     const propertyId = idFrom(String(body.property_id ?? ''), 'property ID')
     const property = await getProperty(supabase, propertyId)
@@ -1394,10 +1368,11 @@ async function handleApiRequest(
       .single()
 
     if (error) throw new ApiError(500, 'Unable to send the inquiry.')
-    return json(await inquiryRows(supabase, (query) => query.eq('id', String(inquiry.id))), 201)
+    const [hydrated] = await inquiryRows(supabase, (query) => query.eq('id', String(inquiry.id)))
+    return json(hydrated ?? inquiry, 201)
   }
 
-  if (resource === 'inquiries' && !sub && request.method === 'GET') {
+  if (resource === 'inquiries' && (!sub || sub === 'mine') && request.method === 'GET') {
     const user = await currentUser(supabase, request)
     return json(await inquiryRows(supabase, (query) => query.eq('sender_id', user.id)))
   }
@@ -1407,7 +1382,7 @@ async function handleApiRequest(
     return json(await receivedInquiryRows(supabase, owner.id))
   }
 
-  if (resource === 'inquiries' && sub && isUuid(sub) && request.method === 'PATCH' && segments[1] === 'status') {
+  if (resource === 'inquiries' && sub && isUuid(sub) && request.method === 'PATCH' && segments[2] === 'status') {
     const owner = await requireRole(supabase, request, 'owner')
     const { data: inquiry } = await supabase
       .from('inquiries')
@@ -1432,15 +1407,14 @@ async function handleApiRequest(
       throw new ApiError(422, 'Invalid inquiry status.')
     }
 
-    const { data: updated, error } = await supabase
+    const { error } = await supabase
       .from('inquiries')
       .update({ status })
       .eq('id', sub)
-      .select()
-      .single()
 
     if (error) throw new ApiError(500, 'Unable to update the inquiry.')
-    return json(await reportRows(supabase, (query) => query.eq('id', sub)))
+    const [hydrated] = await inquiryRows(supabase, (query) => query.eq('id', sub))
+    return json(hydrated)
   }
 
   if (resource === 'subscriptions' && !sub && request.method === 'GET') {
@@ -1452,7 +1426,19 @@ async function handleApiRequest(
     })
   }
 
-  if (resource === 'subscriptions' && !sub && request.method === 'POST' && segments[1] === 'renew') {
+  if (resource === 'subscriptions' && sub === 'mine' && !subId && request.method === 'GET') {
+    const owner = await requireRole(supabase, request, 'owner')
+    const rows = await subscriptionRows(supabase, { ownerId: owner.id })
+    return json(subscriptionSummaryFromRows(rows))
+  }
+
+  if (resource === 'subscriptions' && sub === 'history' && !subId && request.method === 'GET') {
+    const owner = await requireRole(supabase, request, 'owner')
+    const rows = await subscriptionRows(supabase, { ownerId: owner.id })
+    return json(rows)
+  }
+
+  if (resource === 'subscriptions' && sub === 'renew' && !subId && request.method === 'POST') {
     const owner = await requireRole(supabase, request, 'owner')
     const propertyId = idFrom(String(body.property_id ?? ''), 'property ID')
     const { property } = await assertPropertyOwner(supabase, request, propertyId)
@@ -1509,7 +1495,7 @@ async function handleApiRequest(
     })
   }
 
-  if (resource === 'subscriptions' && sub && isUuid(sub) && request.method === 'POST' && segments[1] === 'cancel') {
+  if (resource === 'subscriptions' && sub && isUuid(sub) && request.method === 'POST' && segments[2] === 'cancel') {
     const owner = await requireRole(supabase, request, 'owner')
     const { data: subscription } = await supabase
       .from('subscriptions')
@@ -1521,10 +1507,10 @@ async function handleApiRequest(
     if (String(subscription.owner_id) !== owner.id) {
       throw new ApiError(403, 'You do not have permission to cancel this subscription.')
     }
-    if (subscription.status !== 'active') {
-      throw new ApiError(409, 'Only active subscriptions can be cancelled.')
+    if (subscription.status !== 'active' && subscription.status !== 'pending_payment') {
+      throw new ApiError(409, 'Only active or pending subscriptions can be cancelled.')
     }
-    if (new Date(String(subscription.ends_at)).getTime() <= Date.now()) {
+    if (subscription.status === 'active' && new Date(String(subscription.ends_at)).getTime() <= Date.now()) {
       throw new ApiError(409, 'This subscription has already expired.')
     }
 
@@ -1642,7 +1628,12 @@ async function handleApiRequest(
     if (status) query = query.eq('status', status)
     const { data, error } = await query
     if (error) throw new ApiError(500, 'Unable to load properties.')
-    return json((data ?? []).map((row) => mapPropertyRow(row as Record<string, unknown>)))
+    return json(
+      await enrichProperties(
+        supabase,
+        (data ?? []) as unknown as Record<string, unknown>[],
+      ),
+    )
   }
 
   if (resource === 'admin' && sub === 'properties' && subId && isUuid(subId) && request.method === 'PATCH' && segments[3] === 'moderate') {
@@ -1660,7 +1651,10 @@ async function handleApiRequest(
       .select(PROPERTY_SELECT)
       .single()
     if (error) throw new ApiError(500, 'Unable to update the property.')
-    return json(mapPropertyRow(updated))
+    const [enriched] = await enrichProperties(supabase, [
+      updated as unknown as Record<string, unknown>,
+    ])
+    return json(enriched)
   }
 
   if (resource === 'admin' && sub === 'properties' && subId && isUuid(subId) && request.method === 'PATCH' && segments[3] === 'availability') {
@@ -1677,7 +1671,10 @@ async function handleApiRequest(
       .select(PROPERTY_SELECT)
       .single()
     if (error) throw new ApiError(500, 'Unable to update property availability.')
-    return json(mapPropertyRow(updated))
+    const [enriched] = await enrichProperties(supabase, [
+      updated as unknown as Record<string, unknown>,
+    ])
+    return json(enriched)
   }
 
   if (resource === 'admin' && sub === 'reports' && request.method === 'GET') {
@@ -1736,7 +1733,8 @@ async function handleApiRequest(
       if (propertyError) throw new ApiError(500, 'Unable to update the property.')
     }
 
-    return json(await reportRows(supabase, (query) => query.eq('id', subId)))
+    const [hydrated] = await reportRows(supabase, (query) => query.eq('id', subId))
+    return json(hydrated)
   }
 
   if (resource === 'admin' && sub === 'subscriptions' && request.method === 'GET') {
@@ -1817,10 +1815,25 @@ async function handleApiRequest(
   }
 
   if (resource === 'locations' && sub === 'route' && request.method === 'GET') {
-    const originLat = Number(request.nextUrl.searchParams.get('origin_lat'))
-    const originLon = Number(request.nextUrl.searchParams.get('origin_lon'))
-    const destLat = Number(request.nextUrl.searchParams.get('dest_lat'))
-    const destLon = Number(request.nextUrl.searchParams.get('dest_lon'))
+    enforceRateLimit(request, 'route', 30, 60_000)
+    const originLatRaw = request.nextUrl.searchParams.get('origin_lat')
+    const originLonRaw = request.nextUrl.searchParams.get('origin_lon')
+    const destLatRaw = request.nextUrl.searchParams.get('dest_lat')
+    const destLonRaw = request.nextUrl.searchParams.get('dest_lon')
+
+    if (
+      originLatRaw === null || originLatRaw.trim() === '' ||
+      originLonRaw === null || originLonRaw.trim() === '' ||
+      destLatRaw === null || destLatRaw.trim() === '' ||
+      destLonRaw === null || destLonRaw.trim() === ''
+    ) {
+      throw new ApiError(400, 'All coordinates are required and must be numeric.')
+    }
+
+    const originLat = Number(originLatRaw)
+    const originLon = Number(originLonRaw)
+    const destLat = Number(destLatRaw)
+    const destLon = Number(destLonRaw)
     const profile = request.nextUrl.searchParams.get('profile') ?? 'driving'
 
     if (!Number.isFinite(originLat) || !Number.isFinite(originLon) ||

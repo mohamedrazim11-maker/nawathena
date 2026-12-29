@@ -1,16 +1,22 @@
 import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import { AlertCircle, Archive, ArrowLeft, CheckCircle2, Eye, EyeOff, XCircle } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { extractApiErrorMessage } from '../services/api'
 import { engagementService } from '../services/engagementService'
 import { ACCOMMODATION_TYPE_LABELS, formatLkr } from '../types/property'
 import type { Property, PropertyStatus } from '../types/property'
 
+const VALID_STATUSES = new Set<PropertyStatus>(['pending', 'approved', 'rejected', 'archived'])
+
 export function AdminPropertiesPage() {
   const { t } = useLanguage()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rawStatus = searchParams.get('status') ?? ''
+  const statusFilter: PropertyStatus | '' = VALID_STATUSES.has(rawStatus as PropertyStatus)
+    ? (rawStatus as PropertyStatus)
+    : ''
   const [properties, setProperties] = useState<Property[]>([])
-  const [statusFilter, setStatusFilter] = useState<PropertyStatus | ''>('')
   const [isLoading, setIsLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -90,7 +96,11 @@ export function AdminPropertiesPage() {
             aria-label={t("Filter by moderation status")}
             className="form-control sm:w-56"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as PropertyStatus | '')}
+            onChange={(e) => {
+              const next = e.target.value as PropertyStatus | ''
+              if (next) setSearchParams({ status: next }, { replace: true })
+              else setSearchParams({}, { replace: true })
+            }}
           >
             <option value="">{t("All statuses")}</option>
             <option value="pending">{t("Pending approval")}</option>

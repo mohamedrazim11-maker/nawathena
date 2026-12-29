@@ -6,6 +6,7 @@ import {
   type UserRecord,
   type UserRole,
 } from '@/lib/supabase/profile'
+import { tryGetAdminClient } from './admin'
 
 export { mapProfile, PROFILE_COLUMNS }
 export type { UserRecord, UserRole } from '@/lib/supabase/profile'
@@ -64,10 +65,11 @@ export function buildActiveRoleCookie(
   role: UserRole | null,
   request: NextRequest,
 ): string {
-  const forwardedProto = request.headers.get('x-forwarded-proto')
+  const host = request.nextUrl.hostname
+  const isLocalHost = host === 'localhost' || host === '127.0.0.1'
   const isSecure =
     request.nextUrl.protocol === 'https:' ||
-    forwardedProto === 'https'
+    (process.env.NODE_ENV === 'production' && !isLocalHost)
   const secureAttr = isSecure ? '; Secure' : ''
 
   if (!role) {
@@ -147,20 +149,105 @@ function isMissingDbRoutineOrColumn(
   )
 }
 
+function formatProfileInsertError(
+  error: { code?: string; message?: string; details?: string } | null | undefined,
+  role: UserRole,
+): ApiError {
+  const mapped = mapUniqueConstraintError(error, role)
+  if (mapped) return mapped
+  const code = String(error?.code ?? '').toUpperCase()
+  if (error) {
+    console.error('Profile insert error:', { code, message: error.message, details: error.details })
+  }
+  if (code === '42501') {
+    return new ApiError(
+      403,
+      'Your session is not permitted to create this profile yet. Please confirm your email or apply the latest database migrations.',
+    )
+  }
+  if (code === '23503') {
+    return new ApiError(
+      409,
+      'Multi-role profile migration has not been applied to the database yet.',
+    )
+  }
+  return new ApiError(500, 'Unable to create your profile. Please try again.')
+}
+
+async function insertProfileWithFallback(
+  supabase: SupabaseClient,
+  authUserId: string,
+  insertPayload: Record<string, unknown>,
+): Promise<{
+  data: Record<string, unknown> | null
+  error: { code?: string; message?: string; details?: string } | null
+}> {
+  const writer = tryGetAdminClient() ?? supabase
+  const primaryInsert = await writer
+    .from('profiles')
+    .insert(insertPayload)
+    .select(PROFILE_COLUMNS)
+    .single()
+
+  if (!primaryInsert.error) {
+    return {
+      data: (primaryInsert.data as unknown as Record<string, unknown> | null) ?? null,
+      error: null,
+    }
+  }
+
+  // If the multi-role migration (auth_user_id column) is not yet applied, retry with legacy id FK.
+  if (isMissingDbRoutineOrColumn(primaryInsert.error)) {
+    const legacyPayload: Record<string, unknown> = { ...insertPayload, id: authUserId }
+    delete legacyPayload.auth_user_id
+    const legacyInsert = await writer
+      .from('profiles')
+      .insert(legacyPayload)
+      .select(LEGACY_PROFILE_COLUMNS)
+      .single()
+    return {
+      data: (legacyInsert.data as unknown as Record<string, unknown> | null) ?? null,
+      error: legacyInsert.error,
+    }
+  }
+
+  // If RLS blocked an insert right after signUp with user client, retry once with admin client if configured.
+  if (primaryInsert.error.code === '42501' && writer === supabase) {
+    const adminClient = tryGetAdminClient()
+    if (adminClient) {
+      const adminInsert = await adminClient
+        .from('profiles')
+        .insert(insertPayload)
+        .select(PROFILE_COLUMNS)
+        .single()
+      return {
+        data: (adminInsert.data as unknown as Record<string, unknown> | null) ?? null,
+        error: adminInsert.error,
+      }
+    }
+  }
+
+  return { data: null, error: primaryInsert.error }
+}
+
 export async function checkRegistrationConflicts(
   supabase: SupabaseClient,
   email: string,
   phone: string | null,
   role: UserRole,
 ): Promise<RegistrationConflicts> {
-  const { data, error } = await supabase.rpc('check_registration_conflicts', {
+  const reader = tryGetAdminClient() ?? supabase
+  const { data, error } = await reader.rpc('check_registration_conflicts', {
     p_email: email,
     p_phone: phone ?? '',
     p_role: role,
   })
 
   if (error) {
-    if (isMissingDbRoutineOrColumn(error)) {
+    if (
+      isMissingDbRoutineOrColumn(error) ||
+      String(error.code ?? '') === '42501'
+    ) {
       return {
         email_exists_in_role: false,
         phone_exists_in_role: false,
@@ -276,27 +363,11 @@ async function ensureProfile(
     insertPayload.id = authUser.id
   }
 
-  const primaryInsert = await supabase
-    .from('profiles')
-    .insert(insertPayload)
-    .select(PROFILE_COLUMNS)
-    .single()
-
-  let inserted: Record<string, unknown> | null =
-    (primaryInsert.data as unknown as Record<string, unknown> | null) ?? null
-  let insertError = primaryInsert.error
-
-  if (insertError && isMissingDbRoutineOrColumn(insertError)) {
-    const legacyPayload: Record<string, unknown> = { ...insertPayload, id: authUser.id }
-    delete legacyPayload.auth_user_id
-    const legacyInsert = await supabase
-      .from('profiles')
-      .insert(legacyPayload)
-      .select(LEGACY_PROFILE_COLUMNS)
-      .single()
-    inserted = (legacyInsert.data as unknown as Record<string, unknown> | null) ?? null
-    insertError = legacyInsert.error
-  }
+  const { data: inserted, error: insertError } = await insertProfileWithFallback(
+    supabase,
+    authUser.id,
+    insertPayload,
+  )
 
   if (insertError) {
     const mapped = mapUniqueConstraintError(insertError, data.role)
@@ -308,7 +379,7 @@ async function ensureProfile(
       }
       throw mapped
     }
-    throw new ApiError(500, 'Unable to create your profile. Please try again.')
+    throw formatProfileInsertError(insertError, data.role)
   }
 
   const profile = mapProfile(inserted as unknown as Record<string, unknown>)
@@ -393,9 +464,10 @@ export async function registerWithSupabase(
       )
     }
 
-    const { data: inserted, error: insertError } = await supabase
-      .from('profiles')
-      .insert({
+    const { data: inserted, error: insertError } = await insertProfileWithFallback(
+      supabase,
+      signInData.user.id,
+      {
         auth_user_id: signInData.user.id,
         full_name: fullName,
         email,
@@ -405,14 +477,11 @@ export async function registerWithSupabase(
         role,
         is_active: true,
         is_verified: false,
-      })
-      .select(PROFILE_COLUMNS)
-      .single()
+      },
+    )
 
     if (insertError) {
-      const mapped = mapUniqueConstraintError(insertError, role)
-      if (mapped) throw mapped
-      throw new ApiError(500, 'Unable to create your profile. Please try again.')
+      throw formatProfileInsertError(insertError, role)
     }
 
     const created = mapProfile(inserted as unknown as Record<string, unknown>)
@@ -512,11 +581,13 @@ export async function loginWithSupabase(
   })
 
   if (error) {
-    const message = error.message || 'Invalid email or password.'
-    if (/email (not )?confirm/i.test(message)) {
-      throw new ApiError(400, 'Email not confirmed. Please check your email and follow the confirmation link before signing in.')
+    if (/email (not )?confirm/i.test(error.message ?? '')) {
+      throw new ApiError(
+        400,
+        'Email not confirmed. Please check your email and follow the confirmation link before signing in.',
+      )
     }
-    throw new ApiError(401, message)
+    throw invalidCredentials()
   }
   if (!data.session || !data.user) throw invalidCredentials()
 
