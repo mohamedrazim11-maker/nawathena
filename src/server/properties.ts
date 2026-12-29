@@ -5,10 +5,7 @@ import type { Property } from '@/types/property'
 
 export const PROPERTY_COLUMNS = 'id,owner_id,title,description,accommodation_type,monthly_rent,security_deposit,district,town,address,latitude,longitude,facilities,max_occupants,rental_basis,member_count,availability_status,contact_methods,is_available,status,created_at,updated_at'
 
-const PROPERTY_INCLUDE =
-  'owner:id,full_name,phone,secondary_phone,whatsapp_phone,images:property_images(id,image_url,public_id,is_primary,display_order)'
-
-export const PROPERTY_SELECT = `${PROPERTY_COLUMNS},${PROPERTY_INCLUDE}`
+export const PROPERTY_SELECT = PROPERTY_COLUMNS
 
 type PropertyRow = Record<string, any>
 
@@ -376,9 +373,7 @@ export async function listProperties(
     throw new ApiError(400, 'Provide a landmark_id or coordinates when specifying radius_km.')
   }
 
-  const select = owner
-    ? PROPERTY_SELECT
-    : `${PROPERTY_SELECT},subscriptions(id,status,ends_at)`
+  const select = PROPERTY_SELECT
 
   let query = supabase.from('properties').select(select)
   if (owner) {

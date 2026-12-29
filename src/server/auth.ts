@@ -77,7 +77,19 @@ async function ensureProfile(
     .maybeSingle()
 
   if (selectError) throw new ApiError(500, 'Unable to load your profile.')
-  if (existing) return mapProfile(existing)
+  if (existing) {
+    if (String(existing.role) !== String(data.role)) {
+      const { data: updated, error: updateError } = await supabase
+        .from('profiles')
+        .update({ role: data.role, updated_at: new Date().toISOString() })
+        .eq('id', authUser.id)
+        .select(PROFILE_COLUMNS)
+        .single()
+      if (updateError) throw new ApiError(500, 'Unable to update your profile role.')
+      return mapProfile(updated)
+    }
+    return mapProfile(existing)
+  }
 
   const { data: inserted, error: insertError } = await supabase
     .from('profiles')
@@ -176,7 +188,7 @@ export async function registerWithSupabase(
     throw new ApiError(422, error.message || 'Unable to create your account.')
   }
 
-  if (!data.session || !data.user) {
+  if (!data.user) {
     return {
       user: null,
       session: null,
@@ -184,15 +196,23 @@ export async function registerWithSupabase(
     }
   }
 
-  const user = await ensureProfile(supabase, data.user, {
-    full_name: fullName,
-    phone,
-    secondary_phone: secondaryPhone,
-    whatsapp_phone: whatsappPhone,
-    role,
-  })
+  if (data.session) {
+    const user = await ensureProfile(supabase, data.user, {
+      full_name: fullName,
+      phone,
+      secondary_phone: secondaryPhone,
+      whatsapp_phone: whatsappPhone,
+      role,
+    })
+    return { user, session: data.session, needsEmailConfirmation: false }
+  }
 
-  return { user, session: data.session, needsEmailConfirmation: false }
+  return {
+    user: null,
+    session: null,
+    needsEmailConfirmation: true,
+    message: 'Please check your email and follow the confirmation link before signing in.',
+  }
 }
 
 export async function loginWithSupabase(
@@ -209,7 +229,13 @@ export async function loginWithSupabase(
     password,
   })
 
-  if (error) throw invalidCredentials()
+  if (error) {
+    const message = error.message || 'Invalid email or password.'
+    if (/email (not )?confirm/i.test(message)) {
+      throw new ApiError(400, 'Email not confirmed. Please check your email and follow the confirmation link before signing in.')
+    }
+    throw new ApiError(401, message)
+  }
   if (!data.session || !data.user) throw invalidCredentials()
 
   const profile = await getProfile(supabase, data.user.id)

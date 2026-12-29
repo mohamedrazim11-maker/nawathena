@@ -72,7 +72,7 @@ export const authService = {
       password: payload.password,
     })
 
-    if (error) throw new Error('Invalid email or password.')
+    if (error) throw new Error(error.message || 'Invalid email or password.')
     if (!data.session || !data.user) throw new Error('Unable to sign in.')
 
     const user = await requireProfile(data.user.id)

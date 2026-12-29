@@ -25,6 +25,7 @@ import {
   updateProperty,
 } from './properties'
 import { getAdminClient } from './admin'
+import { COMMON_FACILITIES } from '@/types/property'
 import type { AccommodationType, RentalBasis, PropertyAvailabilityStatus, PropertyStatus } from '@/types/property'
 
 type Context = { params: Promise<{ segments: string[] }> }
@@ -874,6 +875,45 @@ async function handleApiRequest(
 
   if (resource === 'properties' && sub === 'search' && request.method === 'GET') {
     return json(await listProperties(supabase, request, undefined, 24))
+  }
+
+  if (resource === 'search' && sub === 'filters' && request.method === 'GET') {
+    const { data: districtRows, error: districtError } = await supabase
+      .from('properties')
+      .select('district')
+      .in('status', ['approved', 'pending'])
+    if (districtError) throw new ApiError(500, 'Unable to load districts.')
+
+    const { data: townRows, error: townError } = await supabase
+      .from('properties')
+      .select('town')
+      .in('status', ['approved', 'pending'])
+    if (townError) throw new ApiError(500, 'Unable to load towns.')
+
+    const { data: rentRows, error: rentError } = await supabase
+      .from('properties')
+      .select('monthly_rent')
+      .in('status', ['approved', 'pending'])
+      .order('monthly_rent', { ascending: true })
+    if (rentError) throw new ApiError(500, 'Unable to load rent data.')
+
+    const districts = [...new Set((districtRows ?? []).map((row: Record<string, unknown>) => String(row.district)))]
+    const towns = [...new Set((townRows ?? []).map((row: Record<string, unknown>) => String(row.town)))]
+
+    let minRent: string | number | null = null
+    let maxRent: string | number | null = null
+    if (rentRows?.length > 0) {
+      minRent = rentRows[0].monthly_rent
+      maxRent = rentRows[rentRows.length - 1].monthly_rent
+    }
+
+    return json({
+      towns,
+      districts,
+      facilities: COMMON_FACILITIES,
+      min_rent: minRent,
+      max_rent: maxRent,
+    })
   }
 
   if (resource === 'properties' && sub === 'mine' && request.method === 'GET') {
