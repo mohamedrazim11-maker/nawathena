@@ -4,11 +4,9 @@ import { ApiError, requireRole, type UserRecord } from './auth'
 import type { Property, PropertyContactMethod, PropertyOwnerSummary } from '@/types/property'
 
 export const PROPERTY_COLUMNS =
-  'id,owner_id,title,description,accommodation_type,monthly_rent,security_deposit,district,town,address,latitude,longitude,facilities,max_occupants,rental_basis,member_count,availability_status,contact_methods,is_available,status,created_at,updated_at'
+  'id,owner_id,title,description,accommodation_type,monthly_rent,security_deposit,district,town,address,latitude,longitude,facilities,max_occupants,rental_basis,member_count,availability_status,contact_methods,is_available,status,created_at,updated_at,listing_code,paid_from,paid_until'
 
 export const PROPERTY_SELECT = `${PROPERTY_COLUMNS},images:property_images(id,image_url,public_id,is_primary,display_order)`
-
-const PROPERTY_PUBLIC_SELECT = `${PROPERTY_SELECT},subscriptions(id,status,ends_at)`
 
 type PropertyRow = Record<string, any>
 
@@ -104,6 +102,9 @@ export function mapPropertyRow(
     updated_at: String(row.updated_at),
     owner,
     images,
+    listing_code: (row.listing_code as string | null) ?? null,
+    paid_from: (row.paid_from as string | null) ?? null,
+    paid_until: (row.paid_until as string | null) ?? null,
     straight_line_distance_km: distanceKm,
   }
 }
@@ -494,12 +495,13 @@ export async function listProperties(
 
   let query = supabase
     .from('properties')
-    .select(owner ? PROPERTY_SELECT : PROPERTY_PUBLIC_SELECT)
+    .select(PROPERTY_SELECT)
 
   if (owner) {
     query = query.eq('owner_id', owner.id)
   } else {
-    query = query.eq('status', 'approved')
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
+    query = query.eq('status', 'approved').lte('paid_from', today).gte('paid_until', today)
   }
 
   // Push selective filters into SQL/PostgREST instead of fetching the entire table unfiltered.
@@ -517,22 +519,9 @@ export async function listProperties(
   const { data: rows, error } = await query
   if (error) throw new ApiError(500, 'Unable to load properties.')
 
-  const nowMs = Date.now()
   const distances = new Map<string, number>()
 
   const filteredRows = ((rows as unknown as PropertyRow[]) ?? []).filter((row) => {
-    if (!owner) {
-      const subscriptions = Array.isArray(row.subscriptions)
-        ? row.subscriptions
-        : []
-      const hasActive = subscriptions.some(
-        (subscription: any) =>
-          subscription.status === 'active' &&
-          new Date(subscription.ends_at).getTime() >= nowMs,
-      )
-      if (subscriptions.length > 0 && !hasActive) return false
-    }
-
     if (facilities.length > 0) {
       const propertyFacilities = (row.facilities ?? []).map((facility: string) =>
         String(facility).toLowerCase(),
@@ -661,24 +650,6 @@ export async function createProperty(
     .single()
 
   if (error) throw new ApiError(500, 'Unable to create the property listing.')
-
-  const now = new Date()
-  const endsAt = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000)
-  const { error: subscriptionError } = await supabase.from('subscriptions').insert({
-    owner_id: owner.id,
-    property_id: inserted.id,
-    plan_type: 'free_trial',
-    status: 'active',
-    amount_lkr: 0,
-    payment_provider: 'nawathena_free_trial',
-    starts_at: now.toISOString(),
-    ends_at: endsAt.toISOString(),
-  })
-
-  if (subscriptionError) {
-    await supabase.from('properties').delete().eq('id', inserted.id)
-    throw new ApiError(500, 'Unable to create the free trial subscription.')
-  }
 
   const [property] = await enrichProperties(supabase, [
     inserted as unknown as PropertyRow,

@@ -140,6 +140,9 @@ export interface Property {
   owner: PropertyOwnerSummary | null
   images: PropertyImage[]
   straight_line_distance_km?: number | null
+  listing_code?: string | null
+  paid_from?: string | null
+  paid_until?: string | null
 }
 
 export interface PropertyListResponse {

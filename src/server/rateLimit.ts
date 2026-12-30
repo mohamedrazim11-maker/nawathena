@@ -1,47 +1,50 @@
 import type { NextRequest } from 'next/server'
+import { tryGetAdminClient } from './admin'
 import { ApiError } from './auth'
 
-interface Bucket {
-  timestamps: number[]
-}
-
-const buckets = new Map<string, Bucket>()
+const TOO_MANY = 'Too many requests. Please wait a moment and try again.'
 const MAX_BUCKETS = 10_000
+const buckets = new Map<string, number[]>()
 
+// Prefer headers set by the host. The first x-forwarded-for value can be typed by the caller,
+// so as a fallback use the last one, which the nearest proxy added.
 function getClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get('x-forwarded-for')
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim()
-    if (first) return first
-  }
-  return request.headers.get('x-real-ip')?.trim() || 'unknown'
+  const trusted =
+    request.headers.get('x-vercel-forwarded-for') || request.headers.get('x-real-ip')
+  if (trusted) return trusted.split(',')[0].trim()
+  return request.headers.get('x-forwarded-for')?.split(',').pop()?.trim() || 'unknown'
 }
 
-export function enforceRateLimit(
+// Used only if the shared database counter is not available.
+function memoryLimit(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now()
+  if (buckets.size > MAX_BUCKETS) buckets.clear()
+  const recent = (buckets.get(key) ?? []).filter((time) => time > now - windowMs)
+  const allowed = recent.length < limit
+  if (allowed) recent.push(now)
+  buckets.set(key, recent)
+  return allowed
+}
+
+export async function enforceRateLimit(
   request: NextRequest,
   scope: string,
   limit: number,
   windowMs: number,
-): void {
-  const now = Date.now()
-  const cutoff = now - windowMs
+): Promise<void> {
   const key = `${scope}:${getClientIp(request)}`
-
-  if (buckets.size > MAX_BUCKETS) {
-    for (const [entryKey, entry] of buckets) {
-      const kept = entry.timestamps.filter((ts) => ts > cutoff)
-      if (kept.length === 0) buckets.delete(entryKey)
-      else entry.timestamps = kept
+  const admin = tryGetAdminClient()
+  if (admin) {
+    const { data, error } = await admin.rpc('nw_rate_limit', {
+      p_key: key,
+      p_limit: limit,
+      p_window_seconds: Math.ceil(windowMs / 1000),
+    })
+    if (!error) {
+      if (data === false) throw new ApiError(429, TOO_MANY)
+      return
     }
+    console.error('Shared rate limit unavailable:', error.message)
   }
-
-  const bucket = buckets.get(key) ?? { timestamps: [] }
-  bucket.timestamps = bucket.timestamps.filter((ts) => ts > cutoff)
-
-  if (bucket.timestamps.length >= limit) {
-    throw new ApiError(429, 'Too many requests. Please wait a moment and try again.')
-  }
-
-  bucket.timestamps.push(now)
-  buckets.set(key, bucket)
+  if (!memoryLimit(key, limit, windowMs)) throw new ApiError(429, TOO_MANY)
 }

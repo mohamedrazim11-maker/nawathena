@@ -3,16 +3,15 @@ import { useEffect, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
-  CreditCard,
   Flag,
   ShieldCheck,
   Users,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { PendingApprovals } from '../components/PendingApprovals'
 import { extractApiErrorMessage } from '../services/api'
 import { engagementService } from '../services/engagementService'
 import type { AdminDashboardStats } from '../types/engagement'
-import { formatLkr } from '../types/property'
 
 export function AdminDashboardPage() {
   const { t } = useLanguage()
@@ -48,7 +47,7 @@ export function AdminDashboardPage() {
           <div>
             <span className="eyebrow">{t("Administrator Console")}</span>
             <h1>{t("Platform Overview & Statistics")}</h1>
-            <p>{t("Monitor registered users, property approvals, reported listings, and per-property subscriptions across Nawathena.")}</p>
+            <p>{t("Monitor registered users, property approvals, reported listings, and listing payments across Nawathena.")}</p>
           </div>
           <span className="role-pill role-pill--admin">
             <ShieldCheck size={15} />{t('Admin')}</span>
@@ -60,6 +59,8 @@ export function AdminDashboardPage() {
             <span>{error}</span>
           </div>
         )}
+
+        <PendingApprovals />
 
         {isLoading ? (
           <div className="page-loading" role="status">
@@ -98,25 +99,6 @@ export function AdminDashboardPage() {
                 <span>{t("Open reported listings")}</span>
                 <strong className="text-[#b91c1c]">{stats.open_reports}</strong>
               </Link>
-              <Link to="/admin/subscriptions" className="stat-box no-underline hover:border-[#0f766e]">
-                <span>{t("Trial / Active subs")}</span>
-                <strong className="text-[#047857]">
-                  {stats.trial_subscriptions + stats.active_subscriptions}
-                </strong>
-                <small className="text-xs text-slate-500">
-                  {stats.trial_subscriptions} trial · {stats.active_subscriptions} paid
-                </small>
-              </Link>
-              <Link to="/admin/subscriptions" className="stat-box no-underline hover:border-[#0f766e]">
-                <span>{t("Pending / Expired subs")}</span>
-                <strong className="text-[#b45309]">
-                  {stats.pending_payment_subscriptions} pending · {stats.expired_subscriptions} expired
-                </strong>
-              </Link>
-              <div className="stat-box">
-                <span>{t("Confirmed revenue")}</span>
-                <strong>{formatLkr(stats.total_subscription_revenue_lkr)}</strong>
-              </div>
             </section>
 
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -131,10 +113,6 @@ export function AdminDashboardPage() {
               <Link to="/admin/reports" className="panel-card no-underline hover:border-[#0f766e] space-y-2">
                 <h2 className="m-0"><Flag size={18} />{' ' }{t("Reported Listings")}</h2>
                 <p className="panel-hint m-0">{t("Review and resolve user-flagged listings.")}</p>
-              </Link>
-              <Link to="/admin/subscriptions" className="panel-card no-underline hover:border-[#0f766e] space-y-2">
-                <h2 className="m-0"><CreditCard size={18} />{' ' }{t("Subscriptions")}</h2>
-                <p className="panel-hint m-0">{t("Monitor trials, renewals, and pending payments.")}</p>
               </Link>
             </section>
           </>

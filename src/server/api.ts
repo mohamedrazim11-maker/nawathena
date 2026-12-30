@@ -38,6 +38,7 @@ import { enforceRateLimit } from './rateLimit'
 import { COMMON_FACILITIES } from '@/types/property'
 
 const IMAGE_BUCKET = 'property-images'
+const STANDARD_MONTHLY_PRICE_LKR = 10_000
 
 // Removes photo files from Supabase Storage. Call only after checking ownership.
 async function removeStoredImages(paths: string[]): Promise<void> {
@@ -197,7 +198,7 @@ function subscriptionSummaryFromRows(rows: Record<string, unknown>[]) {
     expired: 0,
     pending_payment: 0,
     cancelled: 0,
-    standard_monthly_price_lkr: 10000,
+    standard_monthly_price_lkr: STANDARD_MONTHLY_PRICE_LKR,
     free_trial_months: 90,
   }
 
@@ -651,6 +652,17 @@ async function adminCreateUser(supabase: SupabaseClient, payload: Record<string,
     }
 
     authUserId = authData.user.id
+
+    // The database trigger gives every new login a customer profile. Remove it
+    // for administrators, otherwise the admin profile below clashes with it.
+    if (role === 'admin') {
+      const { error: cleanupError } = await adminDb
+        .from('profiles')
+        .delete()
+        .eq('id', authUserId)
+        .eq('role', 'customer')
+      if (cleanupError) throw new ApiError(500, 'Unable to create the user profile.')
+    }
   }
 
   const { data: profile, error: profileError } = await adminDb
@@ -819,7 +831,7 @@ async function handleApiRequest(
   }
 
   if (resource === 'contact' && !sub && request.method === 'POST') {
-    enforceRateLimit(request, 'contact', 10, 60_000)
+    await enforceRateLimit(request, 'contact', 10, 60_000)
     const senderName = String(body.name ?? '').trim()
     const senderEmail = String(body.email ?? '').trim().toLowerCase()
     const subject = String(body.subject ?? '').trim()
@@ -838,7 +850,7 @@ async function handleApiRequest(
       throw new ApiError(422, 'Message must be between 5 and 5000 characters.')
     }
 
-    const { error } = await supabase.from('contact_messages').insert({
+    const { error } = await getAdminClient().from('contact_messages').insert({
       sender_name: senderName,
       sender_email: senderEmail,
       subject,
@@ -849,7 +861,7 @@ async function handleApiRequest(
   }
 
   if (resource === 'auth' && request.method === 'POST') {
-    enforceRateLimit(request, 'auth', 20, 60_000)
+    await enforceRateLimit(request, 'auth', 20, 60_000)
     if (sub === 'register' && !subId) {
       const result = await registerWithSupabase(
         supabase,
@@ -1013,19 +1025,19 @@ async function handleApiRequest(
     const { data: districtRows, error: districtError } = await supabase
       .from('properties')
       .select('district')
-      .in('status', ['approved', 'pending'])
+      .eq('status', 'approved')
     if (districtError) throw new ApiError(500, 'Unable to load districts.')
 
     const { data: townRows, error: townError } = await supabase
       .from('properties')
       .select('town')
-      .in('status', ['approved', 'pending'])
+      .eq('status', 'approved')
     if (townError) throw new ApiError(500, 'Unable to load towns.')
 
     const { data: rentRows, error: rentError } = await supabase
       .from('properties')
       .select('monthly_rent')
-      .in('status', ['approved', 'pending'])
+      .eq('status', 'approved')
       .order('monthly_rent', { ascending: true })
     if (rentError) throw new ApiError(500, 'Unable to load rent data.')
 
@@ -1166,7 +1178,14 @@ async function handleApiRequest(
   }
 
   if (resource === 'properties' && sub && isUuid(sub) && request.method === 'GET' && !segments[2]) {
-    return json(await getProperty(supabase, sub))
+    const property = await getProperty(supabase, sub)
+    if (property.status !== 'approved') {
+      const viewer = await currentUser(supabase, request, true)
+      if (!viewer || (viewer.role !== 'admin' && viewer.id !== property.owner_id)) {
+        throw new ApiError(404, `Property with ID ${sub} was not found.`)
+      }
+    }
+    return json(property)
   }
 
   if (resource === 'properties' && sub && isUuid(sub) && request.method === 'PATCH' && !segments[2]) {
@@ -1217,7 +1236,7 @@ async function handleApiRequest(
   }
 
   if (resource === 'properties' && sub && isUuid(sub) && request.method === 'POST' && segments[2] === 'report') {
-    enforceRateLimit(request, 'report', 10, 60_000)
+    await enforceRateLimit(request, 'report', 10, 60_000)
     const user = await currentUser(supabase, request)
     const property = await getProperty(supabase, sub)
     if (property.owner_id === user.id) {
@@ -1228,6 +1247,9 @@ async function handleApiRequest(
     const details = body.details === null || body.details === undefined
       ? null
       : String(body.details).trim() || null
+    if (reason.length > 120 || (details && details.length > 2000)) {
+      throw new ApiError(422, 'The report is too long.')
+    }
 
     const { data: report, error } = await supabase
       .from('property_reports')
@@ -1246,7 +1268,7 @@ async function handleApiRequest(
   }
 
   if (resource === 'properties' && sub && isUuid(sub) && request.method === 'POST' && segments[2] === 'contact') {
-    enforceRateLimit(request, 'contact-owner', 15, 60_000)
+    await enforceRateLimit(request, 'contact-owner', 15, 60_000)
     const user = await currentUser(supabase, request)
     const property = await getProperty(supabase, sub)
     if (property.owner_id === user.id) {
@@ -1308,6 +1330,9 @@ async function handleApiRequest(
   if (resource === 'favourites' && sub && isUuid(sub) && request.method === 'POST') {
     const user = await currentUser(supabase, request)
     const property = await getProperty(supabase, sub)
+    if (property.status !== 'approved') {
+      throw new ApiError(404, 'This property is not available.')
+    }
     if (!property.is_available) {
       throw new ApiError(409, 'This property is no longer available.')
     }
@@ -1346,7 +1371,7 @@ async function handleApiRequest(
   }
 
   if (resource === 'inquiries' && !sub && request.method === 'POST') {
-    enforceRateLimit(request, 'inquiries', 15, 60_000)
+    await enforceRateLimit(request, 'inquiries', 15, 60_000)
     const user = await currentUser(supabase, request)
     const propertyId = idFrom(String(body.property_id ?? ''), 'property ID')
     const property = await getProperty(supabase, propertyId)
@@ -1354,8 +1379,17 @@ async function handleApiRequest(
       throw new ApiError(403, 'You cannot send an inquiry to your own property.')
     }
 
+    if (property.status !== 'approved') {
+      throw new ApiError(404, 'This property is not available.')
+    }
+
     const message = String(body.message ?? '').trim()
-    if (message.length < 5) throw new ApiError(422, 'Message must be at least 5 characters long.')
+    if (message.length < 5 || message.length > 2000) {
+      throw new ApiError(422, 'Message must be between 5 and 2000 characters.')
+    }
+    if (String(body.sender_name ?? '').length > 120 || String(body.sender_email ?? '').length > 254) {
+      throw new ApiError(422, 'Name or email is too long.')
+    }
 
     const senderPhone = normalizePhone(body.sender_phone ?? user.phone)
     if (!senderPhone) throw new ApiError(422, 'A phone number is required.')
@@ -1472,14 +1506,11 @@ async function handleApiRequest(
       propertyId,
       status: 'active',
     })
-    if (existing.length > 0) throw new ApiError(409, 'This property already has an active subscription.')
+    if (existing.some((row) => row.display_status === 'active')) throw new ApiError(409, 'This property already has an active subscription.')
 
     const startsAt = new Date()
     const endsAt = new Date(startsAt.getTime() + months * 30 * 24 * 60 * 60 * 1000)
-    const monthlyPrice = Number(property.monthly_rent)
-    if (!Number.isFinite(monthlyPrice) || monthlyPrice <= 0) {
-      throw new ApiError(422, 'The property rent is not valid for payment.')
-    }
+    const monthlyPrice = STANDARD_MONTHLY_PRICE_LKR
 
     const { data: created, error } = await supabase
       .from('subscriptions')
@@ -1764,13 +1795,26 @@ async function handleApiRequest(
     if (!['active', 'expired', 'cancelled', 'pending_payment'].includes(status)) {
       throw new ApiError(422, 'Invalid subscription status.')
     }
+    const { data: before } = await supabase
+      .from('subscriptions')
+      .select('status,starts_at,ends_at')
+      .eq('id', subId)
+      .maybeSingle()
+    if (!before) throw new ApiError(404, 'Subscription was not found.')
+
+    const changes: Record<string, unknown> = { status, updated_at: new Date().toISOString() }
+    // Keep the saved reference unless a new one is sent.
+    if (body.payment_reference) changes.payment_reference = String(body.payment_reference)
+    // Paid time starts when the payment is approved, not when it was requested.
+    if (before.status === 'pending_payment' && status === 'active') {
+      const length = Date.parse(before.ends_at) - Date.parse(before.starts_at)
+      changes.starts_at = new Date().toISOString()
+      changes.ends_at = new Date(Date.now() + length).toISOString()
+    }
+
     const { data: updated, error } = await supabase
       .from('subscriptions')
-      .update({
-        status,
-        payment_reference: body.payment_reference ?? null,
-        updated_at: new Date().toISOString(),
-      })
+      .update(changes)
       .eq('id', subId)
       .select('id,owner_id,property_id,plan_type,status,amount_lkr,payment_provider,payment_reference,starts_at,ends_at,created_at,updated_at,property:properties(id,title,town,district,monthly_rent),owner:profiles(' +
         PROFILE_COLUMNS +
@@ -1829,7 +1873,7 @@ async function handleApiRequest(
   }
 
   if (resource === 'locations' && sub === 'route' && request.method === 'GET') {
-    enforceRateLimit(request, 'route', 30, 60_000)
+    await enforceRateLimit(request, 'route', 30, 60_000)
     const originLatRaw = request.nextUrl.searchParams.get('origin_lat')
     const originLonRaw = request.nextUrl.searchParams.get('origin_lon')
     const destLatRaw = request.nextUrl.searchParams.get('dest_lat')

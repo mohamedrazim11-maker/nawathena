@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import {
   AlertCircle,
   Building2,
-  CreditCard,
   MessageSquare,
   Plus,
 } from 'lucide-react'
@@ -15,6 +14,18 @@ import { propertyService } from '../services/propertyService'
 import type { OwnerDashboardSummary } from '../types/engagement'
 import { ACCOMMODATION_TYPE_OPTIONS } from '../types/property'
 import type { AccommodationType, Property } from '../types/property'
+
+const ADMIN_WHATSAPP = '94751630721'
+const MONTHLY_FEE = 300
+
+function sriLankaDate(daysAhead = 0) {
+  return new Date(Date.now() + daysAhead * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
+}
+
+function payLink(property: Property) {
+  const text = `Hello, I want to pay LKR ${MONTHLY_FEE} for my Nawathena listing.\nListing ID: ${property.listing_code}\nTitle: ${property.title}\nI will attach my payment screenshot or bank slip.`
+  return `https://wa.me/${ADMIN_WHATSAPP}?text=${encodeURIComponent(text)}`
+}
 
 export function OwnerPropertiesPage() {
   const { t } = useLanguage()
@@ -103,8 +114,6 @@ export function OwnerPropertiesPage() {
     }
   }
 
-  const sub = summary?.subscription_summary
-
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
@@ -112,14 +121,12 @@ export function OwnerPropertiesPage() {
           <div>
             <span className="eyebrow">{t("Owner Portal")}</span>
             <h1>{t("Property Owner Dashboard")}</h1>
-            <p>{t("Manage your accommodation listings, availability, Cloudinary photos, customer inquiries, and per-property subscriptions.")}</p>
+            <p>{t("Manage your accommodation listings, availability, Cloudinary photos, customer inquiries, and monthly listing payments.")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link to="/owner/inquiries" className="btn btn-secondary btn-sm">
               <MessageSquare size={16} /> Inquiries ({summary?.total_inquiries ?? 0})
             </Link>
-            <Link to="/owner/subscriptions" className="btn btn-secondary btn-sm">
-              <CreditCard size={16} />{t("Subscriptions")}</Link>
             <Link to="/properties/new" className="btn btn-primary btn-sm">
               <Plus size={16} />{t("Add Property")}</Link>
           </div>
@@ -166,14 +173,6 @@ export function OwnerPropertiesPage() {
               {Object.values(summary?.contact_counts ?? {}).reduce((total, item) => total + item.whatsapp, 0)}
             </strong>
           </div>
-          <Link to="/owner/subscriptions" className="stat-box no-underline hover:border-[#0f766e]">
-            <span>{t("Subscription status")}</span>
-            <strong className="text-sm leading-snug">
-              {sub
-                ? `${sub.trial} Trial · ${sub.active} Active · ${sub.expired} Expired`
-                : t('Loading...') }
-            </strong>
-          </Link>
         </section>
 
         <section className="panel-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -211,7 +210,7 @@ export function OwnerPropertiesPage() {
           <section className="empty-state">
             <Building2 size={34} aria-hidden="true" />
             <h2>{t("You have not added any properties yet")}</h2>
-            <p>{t("Publish your first boarding room, annex, apartment, house, hostel, or guest house listing — your first 3 months are completely free.")}</p>
+            <p>{t("Publish your first boarding room, annex, apartment, house, hostel, or guest house listing — your first listing gets a free month.")}</p>
             <Link to="/properties/new" className="btn btn-primary btn-sm">
               <Plus size={16} />{t("Add your first property")}</Link>
           </section>
@@ -228,6 +227,20 @@ export function OwnerPropertiesPage() {
                   {t("Phone calls")}: <strong>{summary?.contact_counts?.[property.id]?.call ?? 0}</strong>
                   {' · '}WhatsApp: <strong>{summary?.contact_counts?.[property.id]?.whatsapp ?? 0}</strong>
                 </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+                  <span>
+                    Listing ID: <strong>#{property.listing_code}</strong>
+                    {' · '}
+                    {property.paid_until && property.paid_until >= sriLankaDate()
+                      ? `Active until ${property.paid_until}`
+                      : 'Not paid: hidden from customers'}
+                  </span>
+                  {(!property.paid_until || property.paid_until < sriLankaDate(7)) && (
+                    <a className="btn btn-primary btn-sm" href={payLink(property)} target="_blank" rel="noreferrer">
+                      Pay LKR {MONTHLY_FEE}
+                    </a>
+                  )}
+                </div>
                 <PropertyCard
                   property={property}
                   showOwnerActions
