@@ -392,7 +392,6 @@ async function ensureProfile(
 export async function registerWithSupabase(
   supabase: SupabaseClient,
   payload: Record<string, unknown>,
-  emailRedirectTo?: string,
 ): Promise<AuthResult> {
   const email = normalizeEmail(payload.email)
   const fullName = String(payload.full_name ?? '').trim().replace(/\s+/g, ' ')
@@ -452,6 +451,13 @@ export async function registerWithSupabase(
         password,
       })
 
+    if (/email (not )?confirm/i.test(signInError?.message ?? '')) {
+      throw new ApiError(
+        409,
+        'Sign in first to verify your email, then add this role.',
+      )
+    }
+
     if (signInError || !signInData.session || !signInData.user) {
       throw new ApiError(
         409,
@@ -460,6 +466,10 @@ export async function registerWithSupabase(
     }
 
     const existingProfiles = await getProfilesForAuthUser(supabase, signInData.user.id)
+    if (existingProfiles.some((entry) => !entry.is_active)) {
+      await supabase.auth.signOut()
+      throw new ApiError(403, 'This account has been deactivated. Please contact support.')
+    }
     if (existingProfiles.some((entry) => entry.role === role)) {
       throw new ApiError(
         409,
@@ -511,7 +521,6 @@ export async function registerWithSupabase(
         whatsapp_phone: whatsappPhone ?? '',
         role,
       },
-      ...(emailRedirectTo ? { emailRedirectTo } : {}),
     },
   })
 
@@ -531,6 +540,11 @@ export async function registerWithSupabase(
     throw new ApiError(422, error.message || 'Unable to create your account.')
   }
 
+  // Supabase hides existing accounts by returning a user with no identities and sending no code.
+  if (data.user && !data.session && data.user.identities?.length === 0) {
+    throw new ApiError(409, 'This email address is already registered. Please sign in.')
+  }
+
   if (!data.user) {
     return {
       user: null,
@@ -548,7 +562,7 @@ export async function registerWithSupabase(
       needsEmailConfirmation: true,
       requiresRoleSelection: false,
       availableRoles: [role],
-      message: 'Please check your email and follow the confirmation link before signing in.',
+      message: 'Enter the 6-digit code we sent to your email.',
     }
   }
 
@@ -567,6 +581,65 @@ export async function registerWithSupabase(
     requiresRoleSelection: false,
     availableRoles: user.available_roles ?? [role],
   }
+}
+
+export async function verifySignupOtp(
+  supabase: SupabaseClient,
+  emailValue: unknown,
+  tokenValue: unknown,
+): Promise<AuthResult> {
+  const email = normalizeEmail(emailValue)
+  const token = String(tokenValue ?? '').trim()
+  if (!/^[0-9]{6}$/.test(token)) throw new ApiError(422, 'Enter the 6-digit code.')
+
+  const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'signup' })
+  if (error || !data.user || !data.session) {
+    throw new ApiError(400, 'That code is wrong or has expired. Request a new one.')
+  }
+
+  const meta = data.user.user_metadata ?? {}
+  // Only the two public roles are accepted: the user can edit this metadata.
+  const role: UserRole = meta.role === 'owner' ? 'owner' : 'customer'
+  const details = {
+    full_name: String(meta.full_name ?? '').trim() || email.split('@')[0],
+    phone: normalizePhone(meta.phone),
+    secondary_phone: normalizePhone(meta.secondary_phone),
+    whatsapp_phone: normalizePhone(meta.whatsapp_phone),
+    role,
+  }
+
+  // A database trigger creates a customer profile at sign-up. Update that row
+  // instead of adding a second one.
+  const profiles = await getProfilesForAuthUser(supabase, data.user.id)
+  const only = profiles.length === 1 ? profiles[0] : null
+  if (only && only.id === data.user.id && (only.role === 'customer' || only.role === role)) {
+    const writer = tryGetAdminClient() ?? supabase
+    const { error: updateError } = await writer.from('profiles').update(details).eq('id', only.id)
+    if (updateError) throw formatProfileInsertError(updateError, role)
+  }
+
+  const user = await ensureProfile(supabase, data.user, details)
+  return {
+    user,
+    session: data.session,
+    needsEmailConfirmation: false,
+    requiresRoleSelection: false,
+    availableRoles: user.available_roles ?? [role],
+  }
+}
+
+export async function resendSignupOtp(
+  supabase: SupabaseClient,
+  emailValue: unknown,
+): Promise<void> {
+  const email = normalizeEmail(emailValue)
+  const { error } = await supabase.auth.resend({ type: 'signup', email })
+  if (!error) return
+  console.error('resend failed:', error.status, error.code, error.message)
+  if (error.status === 429) {
+    throw new ApiError(429, 'Please wait a minute before requesting another code.')
+  }
+  throw new ApiError(500, 'Unable to send a new code. Please try again.')
 }
 
 export async function loginWithSupabase(
@@ -588,7 +661,7 @@ export async function loginWithSupabase(
     if (/email (not )?confirm/i.test(error.message ?? '')) {
       throw new ApiError(
         400,
-        'Email not confirmed. Please check your email and follow the confirmation link before signing in.',
+        'Email not confirmed. Enter the 6-digit code we emailed you.',
       )
     }
     throw invalidCredentials()

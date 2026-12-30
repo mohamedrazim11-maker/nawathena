@@ -39,6 +39,22 @@ export const authService = {
     return mapAuthResponse(response.data)
   },
 
+  async verifyOtp(email: string, token: string): Promise<AuthSessionResponse> {
+    const response = await apiClient.post<ApiAuthPayload>(
+      '/api/v1/auth/verify-otp',
+      { email, token },
+    )
+    return mapAuthResponse(response.data)
+  },
+
+  async resendOtp(email: string): Promise<string> {
+    const response = await apiClient.post<{ message: string }>(
+      '/api/v1/auth/resend-otp',
+      { email },
+    )
+    return response.data.message
+  },
+
   async login(payload: LoginPayload): Promise<AuthSessionResponse> {
     const response = await apiClient.post<ApiAuthPayload>(
       '/api/v1/auth/login',

@@ -15,6 +15,8 @@ import {
   normalizePhone,
   publicUser,
   registerWithSupabase,
+  resendSignupOtp,
+  verifySignupOtp,
   requireRole,
   selectActiveRole,
   validatePassword,
@@ -301,7 +303,7 @@ function toAuthResponse(result: AuthResult) {
       available_roles: result.availableRoles,
       message:
         result.message ??
-        'Please check your email and follow the confirmation link before signing in.',
+        'Enter the 6-digit code we sent to your email.',
     }
   }
 
@@ -863,15 +865,23 @@ async function handleApiRequest(
   if (resource === 'auth' && request.method === 'POST') {
     await enforceRateLimit(request, 'auth', 20, 60_000)
     if (sub === 'register' && !subId) {
-      const result = await registerWithSupabase(
-        supabase,
-        body,
-        `${request.nextUrl.origin}/auth/confirm`,
-      )
+      const result = await registerWithSupabase(supabase, body)
       const cookies = result.user
         ? [buildActiveRoleCookie(result.user.role, request)]
         : []
       return json(toAuthResponse(result), 201, cookies)
+    }
+    if (sub === 'verify-otp' && !subId) {
+      await enforceRateLimit(request, 'verify-otp', 10, 60_000)
+      const result = await verifySignupOtp(supabase, body.email, body.token)
+      const cookies = result.user
+        ? [buildActiveRoleCookie(result.user.role, request)]
+        : []
+      return json(toAuthResponse(result), 200, cookies)
+    }
+    if (sub === 'resend-otp' && !subId) {
+      await resendSignupOtp(supabase, body.email)
+      return json({ message: 'A new code has been sent if this email is waiting for verification.' })
     }
     if (sub === 'login' && !subId) {
       const preferredRole =

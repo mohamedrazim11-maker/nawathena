@@ -16,7 +16,6 @@ import { AdminSubscriptionsPage } from './client-pages/AdminSubscriptionsPage'
 import { AdminUsersPage } from './client-pages/AdminUsersPage'
 import { AuthConfirmPage } from './client-pages/AuthConfirmPage'
 import { ContactPage } from './client-pages/ContactPage'
-import { CustomerDashboardPage } from './client-pages/CustomerDashboardPage'
 import { CustomerInquiriesPage } from './client-pages/CustomerInquiriesPage'
 import { FavouritesPage } from './client-pages/FavouritesPage'
 import { HomePage } from './client-pages/HomePage'
@@ -29,6 +28,7 @@ import { PropertiesPage } from './client-pages/PropertiesPage'
 import { PropertyDetailPage } from './client-pages/PropertyDetailPage'
 import { PropertyFormPage } from './client-pages/PropertyFormPage'
 import { RegisterPage } from './client-pages/RegisterPage'
+import { VerifyOtpPage } from './client-pages/VerifyOtpPage'
 
 function RoleDashboardRedirect() {
   const { user, isLoading } = useAuth()
@@ -43,7 +43,7 @@ function RoleDashboardRedirect() {
   if (!user) return <Navigate to="/login" replace />
   if (user.role === 'owner') return <Navigate to="/owner/dashboard" replace />
   if (user.role === 'admin') return <Navigate to="/adminNawathen" replace />
-  return <Navigate to="/customer/dashboard" replace />
+  return <Navigate to="/" replace />
 }
 
 export function App() {
@@ -63,6 +63,7 @@ export function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/adminNawathen/login" element={<AdminLoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/verify-otp" element={<VerifyOtpPage />} />
               <Route path="/auth/confirm" element={<AuthConfirmPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
@@ -86,14 +87,7 @@ export function App() {
               />
 
               {/* Customer pages */}
-              <Route
-                path="/customer/dashboard"
-                element={
-                  <ProtectedRoute allowedRoles={['customer']}>
-                    <CustomerDashboardPage />
-                  </ProtectedRoute>
-                }
-              />
+              <Route path="/customer/dashboard" element={<Navigate to="/" replace />} />
               <Route
                 path="/customer/favourites"
                 element={

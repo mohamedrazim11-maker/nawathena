@@ -45,7 +45,7 @@ export function Navbar() {
     setMobileOpen(false)
     try {
       const switched = await selectRole(alternateRole)
-      navigate(switched.role === 'owner' ? '/owner/dashboard' : '/customer/dashboard')
+      navigate(switched.role === 'owner' ? '/owner/dashboard' : '/')
     } finally {
       setIsSwitchingRole(false)
     }
@@ -188,8 +188,8 @@ export function Navbar() {
               )}
 
               <Link
-                to={user.role === 'owner' ? '/profile' : '/dashboard'}
-                className={`nav-link ${isActive('/profile') || (user.role !== 'owner' && (isActive('/dashboard') || isActive('/customer/dashboard'))) ? 'is-active' : ''}`}
+                to={user.role === 'admin' ? '/dashboard' : '/profile'}
+                className={`nav-link ${isActive('/profile') || (user.role === 'admin' && isActive('/dashboard')) ? 'is-active' : ''}`}
               >
                 <UserCircle2 size={16} />
                 <span>{user.full_name.split(' ')[0]}</span>
@@ -247,7 +247,7 @@ export function Navbar() {
             <Link to="/contact" className="nav-link" onClick={() => setMobileOpen(false)}>{t('Contact Us')}</Link>
             {isAuthenticated && user ? (
               <>
-                <Link to="/dashboard" className="nav-link" onClick={() => setMobileOpen(false)}>{t('Dashboard')}</Link>
+                <Link to={user.role === 'customer' ? '/profile' : '/dashboard'} className="nav-link" onClick={() => setMobileOpen(false)}>{t(user.role === 'customer' ? 'My Profile' : 'Dashboard')}</Link>
                 {user.role === 'customer' && (
                   <>
                     <Link to="/customer/favourites" className="nav-link" onClick={() => setMobileOpen(false)}>{t('Favourite Properties')}</Link>

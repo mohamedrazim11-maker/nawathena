@@ -226,7 +226,8 @@ export function PropertiesPage() {
 
     const parsedMin = applied.minRent ? Number(applied.minRent) : undefined
     const parsedMax = applied.maxRent ? Number(applied.maxRent) : undefined
-    const parsedLandmarkId = applied.landmarkId.trim() || undefined
+    // Landmark distance search is for signed-in users only.
+    const parsedLandmarkId = (user && applied.landmarkId.trim()) || undefined
 
     propertyService
       .searchProperties({
@@ -243,7 +244,7 @@ export function PropertiesPage() {
             : applied.availability === 'available',
         landmark_id: parsedLandmarkId,
         radius_km: parsedLandmarkId ? applied.radiusKm : undefined,
-        sort_by: applied.sortBy,
+        sort_by: !user && applied.sortBy === 'distance' ? 'newest' : applied.sortBy,
         limit: PAGE_SIZE,
         offset: (applied.page - 1) * PAGE_SIZE,
       })
@@ -269,7 +270,7 @@ export function PropertiesPage() {
     return () => {
       active = false
     }
-  }, [applied, t])
+  }, [applied, t, user])
 
   const filteredLandmarks = useMemo(
     () =>
@@ -434,14 +435,16 @@ export function PropertiesPage() {
             <p>{t("Search by town, budget, facilities, availability, or PostGIS proximity around universities, hospitals, workplaces, railway stations, and bus terminals.")}</p>
           </div>
           <div className="header-cta-group">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setShowMap((prev) => !prev)}
-            >
-              <MapIcon size={17} />
-              {showMap ? t('Hide Map') : t('Show Map')}
-            </button>
+            {user && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowMap((prev) => !prev)}
+              >
+                <MapIcon size={17} />
+                {showMap ? t('Hide Map') : t('Show Map')}
+              </button>
+            )}
             {user?.role === 'owner' && (
               <Link to="/properties/new" className="btn btn-primary">
                 <Plus size={18} />{t("Add Property")}</Link>
@@ -543,79 +546,81 @@ export function PropertiesPage() {
               </summary>
 
               <div className="advanced-search-content">
-                <div className="landmark-search-row">
-                  <div className="compact-select-group">
-                    <label htmlFor="landmark-category-select">
-                      <Navigation size={14} />{t("Landmark type")}</label>
-                    <select
-                      id="landmark-category-select"
-                      value={landmarkCategory}
-                      onChange={(e) => {
-                        setLandmarkCategory(e.target.value as LandmarkCategory | '')
-                        setLandmarkId('')
-                        applyDraft({ landmarkId: '', sortBy: 'newest', page: 1 })
-                      }}
-                    >
-                      <option value="">{t("All landmark categories")}</option>
-                      {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {t(opt.label)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                {user && (
+                  <div className="landmark-search-row">
+                    <div className="compact-select-group">
+                      <label htmlFor="landmark-category-select">
+                        <Navigation size={14} />{t("Landmark type")}</label>
+                      <select
+                        id="landmark-category-select"
+                        value={landmarkCategory}
+                        onChange={(e) => {
+                          setLandmarkCategory(e.target.value as LandmarkCategory | '')
+                          setLandmarkId('')
+                          applyDraft({ landmarkId: '', sortBy: 'newest', page: 1 })
+                        }}
+                      >
+                        <option value="">{t("All landmark categories")}</option>
+                        {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {t(opt.label)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                  <div className="compact-select-group">
-                    <label htmlFor="landmark-select">{t("Near landmark (PostGIS)")}</label>
-                    <select
-                      id="landmark-select"
-                      value={landmarkId}
-                      onChange={(e) => {
-                        const nextId = e.target.value
-                        setLandmarkId(nextId)
-                        const nextSort: SearchSortOption = nextId
-                          ? 'distance'
-                          : 'newest'
-                        setSortBy(nextSort)
-                        if (nextId) setShowMap(true)
-                        applyDraft({
-                          landmarkId: nextId,
-                          radiusKm,
-                          sortBy: nextSort,
-                          page: 1,
-                        })
-                      }}
-                    >
-                      <option value="">{t("Any location (no radius filter)")}</option>
-                      {filteredLandmarks.map((lm) => (
-                        <option key={lm.id} value={lm.id}>
-                          {lm.name} ({t(LANDMARK_CATEGORY_LABELS[lm.category])} ·{' '}
-                          {lm.district})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                    <div className="compact-select-group">
+                      <label htmlFor="landmark-select">{t("Near landmark (PostGIS)")}</label>
+                      <select
+                        id="landmark-select"
+                        value={landmarkId}
+                        onChange={(e) => {
+                          const nextId = e.target.value
+                          setLandmarkId(nextId)
+                          const nextSort: SearchSortOption = nextId
+                            ? 'distance'
+                            : 'newest'
+                          setSortBy(nextSort)
+                          if (nextId) setShowMap(true)
+                          applyDraft({
+                            landmarkId: nextId,
+                            radiusKm,
+                            sortBy: nextSort,
+                            page: 1,
+                          })
+                        }}
+                      >
+                        <option value="">{t("Any location (no radius filter)")}</option>
+                        {filteredLandmarks.map((lm) => (
+                          <option key={lm.id} value={lm.id}>
+                            {lm.name} ({t(LANDMARK_CATEGORY_LABELS[lm.category])} ·{' '}
+                            {lm.district})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                  <div className="compact-select-group">
-                    <label>{t("Straight-line radius")}</label>
-                    <div className="radius-pills" role="group" aria-label={t("Search radius")}>
-                      {RADIUS_OPTIONS.map((km) => (
-                        <button
-                          key={km}
-                          type="button"
-                          disabled={!landmarkId}
-                          className={`radius-pill ${radiusKm === km ? 'is-selected' : ''}`}
-                          onClick={() => {
-                            setRadiusKm(km)
-                            applyDraft({ landmarkId, radiusKm: km, page: 1 })
-                          }}
-                        >
-                          {km} km
-                        </button>
-                      ))}
+                    <div className="compact-select-group">
+                      <label>{t("Straight-line radius")}</label>
+                      <div className="radius-pills" role="group" aria-label={t("Search radius")}>
+                        {RADIUS_OPTIONS.map((km) => (
+                          <button
+                            key={km}
+                            type="button"
+                            disabled={!landmarkId}
+                            className={`radius-pill ${radiusKm === km ? 'is-selected' : ''}`}
+                            onClick={() => {
+                              setRadiusKm(km)
+                              applyDraft({ landmarkId, radiusKm: km, page: 1 })
+                            }}
+                          >
+                            {km} km
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 <div className="search-panel-mid">
                   <div className="budget-group">
@@ -819,7 +824,7 @@ export function PropertiesPage() {
           </div>
         )}
 
-        {showMap && (
+        {user && showMap && (
           <section className="map-showcase-card">
             {activeLandmark && !distanceComparison && properties.length > 0 && (
               <p className="panel-hint map-helper-note">{t("Radius filter uses")}<strong>{t('PostGIS straight-line distance')}</strong>.

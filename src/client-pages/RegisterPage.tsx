@@ -44,8 +44,17 @@ export function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // The email is remembered for this tab so the code page survives a refresh.
+  const goToOtp = (value: string) => {
+    try {
+      sessionStorage.setItem('nw_otp_email', value)
+    } catch {
+      // The code page then asks for the email.
+    }
+    navigate('/verify-otp')
+  }
 
   const passwordChecks = useMemo(
     () => ({
@@ -65,14 +74,13 @@ export function RegisterPage() {
         ? '/owner/dashboard'
         : user.role === 'admin'
           ? '/adminNawathen'
-          : '/customer/dashboard'
+          : '/'
     return <Navigate to={dest} replace />
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
-    setNotice(null)
 
     const trimmedName = fullName.trim()
     const trimmedEmail = email.trim().toLowerCase()
@@ -118,14 +126,14 @@ export function RegisterPage() {
       })
 
       if (result.needsEmailConfirmation) {
-        setNotice(result.message ?? 'Please check your email to confirm your account.')
+        goToOtp(trimmedEmail)
         return
       }
 
       const nextRoute =
         (result.user?.role ?? role) === 'owner'
           ? '/owner/dashboard'
-          : '/customer/dashboard'
+          : '/'
       navigate(nextRoute, { replace: true })
     } catch (err) {
       setError(
@@ -162,13 +170,6 @@ export function RegisterPage() {
             <div className="alert alert-error" role="alert">
               <AlertCircle size={18} />
               <span>{error}</span>
-            </div>
-          )}
-
-          {notice && (
-            <div className="alert alert-success" role="status">
-              <CheckCircle2 size={18} />
-              <span>{notice}</span>
             </div>
           )}
 

@@ -23,7 +23,7 @@ interface LocationState {
 function getDefaultRouteForRole(role: UserRole): string {
   if (role === 'owner') return '/owner/dashboard'
   if (role === 'admin') return '/adminNawathen'
-  return '/customer/dashboard'
+  return '/'
 }
 
 function resolvePostLoginRoute(role: UserRole, fromPath?: string): string {
@@ -43,7 +43,7 @@ function resolvePostLoginRoute(role: UserRole, fromPath?: string): string {
     return '/owner/dashboard'
   }
   if (role === 'customer' && (isOwnerOnly || isAdminOnly)) {
-    return '/customer/dashboard'
+    return '/'
   }
   if (role === 'admin' && !isAdminOnly) {
     return '/adminNawathen'
@@ -97,6 +97,16 @@ export function LoginPage() {
         navigate(resolvePostLoginRoute(result.user.role, requestedPath), { replace: true })
       }
     } catch (err) {
+      // An unverified account goes to the code page, where a new code can be requested.
+      if (/email not confirmed/i.test(extractApiErrorMessage(err))) {
+        try {
+          sessionStorage.setItem('nw_otp_email', trimmedEmail)
+        } catch {
+          // The code page then asks for the email.
+        }
+        navigate('/verify-otp')
+        return
+      }
       setError(extractApiErrorMessage(err, t('Unable to sign in. Check your credentials.')))
     } finally {
       setIsSubmitting(false)

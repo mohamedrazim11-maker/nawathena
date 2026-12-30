@@ -14,7 +14,6 @@ import {
   Pencil,
   Phone,
   Route,
-  Send,
   ToggleLeft,
   ToggleRight,
   Trash2,
@@ -67,14 +66,6 @@ export function PropertyDetailPage() {
     useState<DistanceComparison | null>(null)
   const [isLoadingDistance, setIsLoadingDistance] = useState(false)
 
-  // Inquiry form state
-  const [prevUserPhone, setPrevUserPhone] = useState(user?.phone || '')
-  const [inquiryPhone, setInquiryPhone] = useState(user?.phone || '')
-  const [inquiryMessage, setInquiryMessage] = useState('')
-  const [inquiryError, setInquiryError] = useState<string | null>(null)
-  const [inquirySuccess, setInquirySuccess] = useState<string | null>(null)
-  const [isSendingInquiry, setIsSendingInquiry] = useState(false)
-
   const [showContactOptions, setShowContactOptions] = useState(false)
   const [contactError, setContactError] = useState<string | null>(null)
   const [contactUrl, setContactUrl] = useState<string | null>(null)
@@ -85,13 +76,6 @@ export function PropertyDetailPage() {
   const [reportReason, setReportReason] = useState('Misleading information')
   const [reportDetails, setReportDetails] = useState('')
   const [reportStatusMsg, setReportStatusMsg] = useState<string | null>(null)
-
-  if ((user?.phone || '') !== prevUserPhone) {
-    setPrevUserPhone(user?.phone || '')
-    if (!inquiryPhone && user?.phone) {
-      setInquiryPhone(user.phone)
-    }
-  }
 
   useEffect(() => {
     if (!id) return
@@ -116,6 +100,16 @@ export function PropertyDetailPage() {
         if (active) setIsLoading(false)
       })
 
+    return () => {
+      active = false
+    }
+  }, [id, t])
+
+  // Landmarks and distances are for signed-in users only.
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let active = true
+
     locationService
       .listLandmarks()
       .then((res) => {
@@ -126,7 +120,7 @@ export function PropertyDetailPage() {
     return () => {
       active = false
     }
-  }, [id, t])
+  }, [isAuthenticated])
 
   useEffect(() => {
     if (!property) return
@@ -159,7 +153,7 @@ export function PropertyDetailPage() {
   )
 
   useEffect(() => {
-    if (!property || !selectedLandmark) return
+    if (!isAuthenticated || !property || !selectedLandmark) return
     let active = true
 
     locationService
@@ -183,7 +177,7 @@ export function PropertyDetailPage() {
     return () => {
       active = false
     }
-  }, [property, selectedLandmark, routeProfile])
+  }, [isAuthenticated, property, selectedLandmark, routeProfile])
 
   const isOwner = Boolean(
     user && property && user.role === 'owner' && user.id === property.owner_id,
@@ -222,37 +216,6 @@ export function PropertyDetailPage() {
     } catch (err) {
       setError(extractApiErrorMessage(err, t('Failed to delete property listing.')))
       setIsBusy(false)
-    }
-  }
-
-  const handleSendInquiry = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!property) return
-    setInquiryError(null)
-    setInquirySuccess(null)
-
-    if (!isAuthenticated) {
-      navigate('/login', { state: { from: { pathname: `/properties/${property.id}` } } })
-      return
-    }
-
-    setIsSendingInquiry(true)
-    try {
-      await engagementService.sendInquiry({
-        property_id: property.id,
-        sender_phone: inquiryPhone.trim() || undefined,
-        message: inquiryMessage.trim(),
-      })
-      setInquirySuccess(
-        'Your inquiry has been sent to the property owner. You can track it in My Inquiries.',
-      )
-      setInquiryMessage('')
-    } catch (err) {
-      setInquiryError(
-        extractApiErrorMessage(err, t('Unable to send inquiry. Please check your message and phone number.')),
-      )
-    } finally {
-      setIsSendingInquiry(false)
     }
   }
 
@@ -586,12 +549,6 @@ export function PropertyDetailPage() {
                 <dt>{t("Street address")}</dt>
                 <dd>{property.address}</dd>
               </div>
-              <div>
-                <dt>{t("Coordinates")}</dt>
-                <dd>
-                  {property.latitude.toFixed(4)}, {property.longitude.toFixed(4)}
-                </dd>
-              </div>
               {property.owner && (
                 <>
                   <div>
@@ -654,185 +611,116 @@ export function PropertyDetailPage() {
           </section>
         </div>
 
-        {!isOwner && (
-          <section className="panel-card">
-            <h2>
-              <MessageSquare size={19} />{t("Send Inquiry to Property Owner")}</h2>
-            {!isAuthenticated ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <p className="panel-hint m-0">{t("Sign in as a customer to message the property owner and track your inquiry history securely.")}</p>
-                <Link
-                  to="/login"
-                  state={{ from: { pathname: `/properties/${property.id}` } }}
-                  className="btn btn-primary btn-sm"
-                >
-                  Sign in to inquire
-                </Link>
-              </div>
-            ) : (
-              <form className="space-y-3" onSubmit={handleSendInquiry}>
-                {inquiryError && (
-                  <div className="alert alert-error" role="alert">
-                    <AlertCircle size={18} />
-                    <span>{inquiryError}</span>
-                  </div>
-                )}
-                {inquirySuccess && (
-                  <div className="alert alert-success" role="status">
-                    <CheckCircle2 size={18} />
-                    <span>{inquirySuccess}</span>
-                  </div>
-                )}
-                <div className="grid gap-3 md:grid-cols-3">
-                  <div className="field-group">
-                    <label htmlFor="inq-phone">{t("Contact phone")}</label>
-                    <input
-                      id="inq-phone"
-                      type="tel"
-                      className="form-control"
-                      placeholder={t("+94 77 123 4567")}
-                      value={inquiryPhone}
-                      onChange={(e) => setInquiryPhone(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="field-group md:col-span-2">
-                    <label htmlFor="inq-msg">{t("Your message")}</label>
-                    <input
-                      id="inq-msg"
-                      type="text"
-                      className="form-control"
-                      placeholder={t("Ask about availability, viewing times, or monthly utilities...")}
-                      value={inquiryMessage}
-                      onChange={(e) => setInquiryMessage(e.target.value)}
-                      minLength={5}
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    className="btn btn-primary btn-sm"
-                    disabled={isSendingInquiry}
-                  >
-                    <Send size={15} />
-                    {t(isSendingInquiry ? 'Sending...' : 'Send Inquiry')}
-                  </button>
-                </div>
-              </form>
+        {isAuthenticated && (
+          <section className="panel-card map-comparison-section">
+            <div className="panel-header">
+              <h2>
+                <Navigation size={19} />{t("Map Location & Landmark Distance")}</h2>
+            </div>
+
+            <div className="landmark-check-controls">
+              <select
+                aria-label={t("Landmark category")}
+                value={landmarkCategory}
+                onChange={(e) => {
+                  setLandmarkCategory(e.target.value as LandmarkCategory | '')
+                  setSelectedLandmarkId('')
+                  setDistanceComparison(null)
+                }}
+              >
+                <option value="">{t("All landmark types")}</option>
+                {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {t(opt.label)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label={t("Select landmark to measure distance")}
+                value={selectedLandmarkId}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setSelectedLandmarkId(val)
+                  if (val) {
+                    setIsLoadingDistance(true)
+                  } else {
+                    setDistanceComparison(null)
+                  }
+                }}
+              >
+                <option value="">{t("Select a university, hospital, workplace, station, or bus terminal...")}</option>
+                {filteredLandmarks.map((lm) => (
+                  <option key={lm.id} value={lm.id}>
+                    {lm.name} ({t(LANDMARK_CATEGORY_LABELS[lm.category])} · {lm.district})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label={t("Travel mode")}
+                value={routeProfile}
+                onChange={(e) => {
+                  setRouteProfile(e.target.value as 'driving' | 'walking')
+                  if (selectedLandmarkId) setIsLoadingDistance(true)
+                }}
+              >
+                <option value="driving">{t("Driving route")}</option>
+                <option value="walking">{t("Walking route")}</option>
+              </select>
+            </div>
+
+            {isLoadingDistance && (
+              <p className="panel-hint">{t("Calculating PostGIS & OpenStreetMap distances...")}</p>
             )}
+
+            {distanceComparison && selectedLandmark && (
+              <div className="distance-comparison-grid">
+                <div className="distance-card distance-card--straight">
+                  <div className="distance-card-title">
+                    <Compass size={17} />
+                    <span>{t("Straight-Line Distance")}</span>
+                  </div>
+                  <strong>
+                    {distanceComparison.straight_line_distance_km.toFixed(2)} km
+                  </strong>
+                  <small>
+                    Direct geodesic distance ({distanceComparison.straight_line_method}).
+                    Shown as dashed orange line.
+                  </small>
+                </div>
+
+                <div className="distance-card distance-card--route">
+                  <div className="distance-card-title">
+                    <Route size={17} />
+                    <span>Actual Route Distance ({distanceComparison.profile})</span>
+                  </div>
+                  <strong>
+                    {distanceComparison.route_available &&
+                    distanceComparison.route_distance_km !== null
+                      ? `${distanceComparison.route_distance_km.toFixed(2)} km`
+                      : t('Unavailable')}
+                  </strong>
+                  <small>
+                    {distanceComparison.route_available &&
+                    distanceComparison.route_duration_minutes !== null
+                      ? `Estimated ${distanceComparison.route_duration_minutes} min via OpenStreetMap roads. Shown as solid teal line.`
+                      : distanceComparison.message ||
+                        t('Road route could not be fetched right now.')}
+                  </small>
+                </div>
+              </div>
+            )}
+
+            <PropertyMap
+              properties={[property]}
+              landmark={selectedLandmark}
+              selectedPropertyId={property.id}
+              distanceComparison={distanceComparison}
+              height={360}
+            />
           </section>
         )}
-
-        <section className="panel-card map-comparison-section">
-          <div className="panel-header">
-            <h2>
-              <Navigation size={19} />{t("Map Location & Landmark Distance")}</h2>
-          </div>
-
-          <div className="landmark-check-controls">
-            <select
-              aria-label={t("Landmark category")}
-              value={landmarkCategory}
-              onChange={(e) => {
-                setLandmarkCategory(e.target.value as LandmarkCategory | '')
-                setSelectedLandmarkId('')
-                setDistanceComparison(null)
-              }}
-            >
-              <option value="">{t("All landmark types")}</option>
-              {LANDMARK_CATEGORY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {t(opt.label)}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label={t("Select landmark to measure distance")}
-              value={selectedLandmarkId}
-              onChange={(e) => {
-                const val = e.target.value
-                setSelectedLandmarkId(val)
-                if (val) {
-                  setIsLoadingDistance(true)
-                } else {
-                  setDistanceComparison(null)
-                }
-              }}
-            >
-              <option value="">{t("Select a university, hospital, workplace, station, or bus terminal...")}</option>
-              {filteredLandmarks.map((lm) => (
-                <option key={lm.id} value={lm.id}>
-                  {lm.name} ({t(LANDMARK_CATEGORY_LABELS[lm.category])} · {lm.district})
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label={t("Travel mode")}
-              value={routeProfile}
-              onChange={(e) => {
-                setRouteProfile(e.target.value as 'driving' | 'walking')
-                if (selectedLandmarkId) setIsLoadingDistance(true)
-              }}
-            >
-              <option value="driving">{t("Driving route")}</option>
-              <option value="walking">{t("Walking route")}</option>
-            </select>
-          </div>
-
-          {isLoadingDistance && (
-            <p className="panel-hint">{t("Calculating PostGIS & OpenStreetMap distances...")}</p>
-          )}
-
-          {distanceComparison && selectedLandmark && (
-            <div className="distance-comparison-grid">
-              <div className="distance-card distance-card--straight">
-                <div className="distance-card-title">
-                  <Compass size={17} />
-                  <span>{t("Straight-Line Distance")}</span>
-                </div>
-                <strong>
-                  {distanceComparison.straight_line_distance_km.toFixed(2)} km
-                </strong>
-                <small>
-                  Direct geodesic distance ({distanceComparison.straight_line_method}).
-                  Shown as dashed orange line.
-                </small>
-              </div>
-
-              <div className="distance-card distance-card--route">
-                <div className="distance-card-title">
-                  <Route size={17} />
-                  <span>Actual Route Distance ({distanceComparison.profile})</span>
-                </div>
-                <strong>
-                  {distanceComparison.route_available &&
-                  distanceComparison.route_distance_km !== null
-                    ? `${distanceComparison.route_distance_km.toFixed(2)} km`
-                    : t('Unavailable')}
-                </strong>
-                <small>
-                  {distanceComparison.route_available &&
-                  distanceComparison.route_duration_minutes !== null
-                    ? `Estimated ${distanceComparison.route_duration_minutes} min via OpenStreetMap roads. Shown as solid teal line.`
-                    : distanceComparison.message ||
-                      t('Road route could not be fetched right now.')}
-                </small>
-              </div>
-            </div>
-          )}
-
-          <PropertyMap
-            properties={[property]}
-            landmark={selectedLandmark}
-            selectedPropertyId={property.id}
-            distanceComparison={distanceComparison}
-            height={360}
-          />
-        </section>
       </div>
     </main>
   )
