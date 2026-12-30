@@ -1732,6 +1732,42 @@ async function handleApiRequest(
     return json(enriched)
   }
 
+  if (resource === 'admin' && sub === 'properties' && subId && isUuid(subId) && request.method === 'PATCH' && segments[3] === 'payment') {
+    await requireRole(supabase, request, 'admin')
+    const status = String(body.status)
+    if (status !== 'approved' && status !== 'rejected') {
+      throw new ApiError(422, 'Invalid property status.')
+    }
+    const changes: Record<string, string> = { status }
+    // A rejected listing keeps its existing paid period.
+    if (status === 'approved') {
+      const from = String(body.paid_from ?? '')
+      const until = String(body.paid_until ?? '')
+      const isDate = (value: string) => {
+        const time = Date.parse(`${value}T00:00:00Z`)
+        return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+      }
+      if (!isDate(from) || !isDate(until)) throw new ApiError(422, 'Please choose valid From and To dates.')
+      if (until < from) throw new ApiError(422, 'The To date cannot be before the From date.')
+      changes.paid_from = from
+      changes.paid_until = until
+    }
+    const { data: updated, error } = await supabase
+      .from('properties')
+      .update(changes)
+      .eq('id', subId)
+      .select(PROPERTY_SELECT)
+      .single()
+    if (error) {
+      console.error('Listing payment update failed:', error.message)
+      throw new ApiError(500, 'Unable to save the listing approval.')
+    }
+    const [enriched] = await enrichProperties(supabase, [
+      updated as unknown as Record<string, unknown>,
+    ])
+    return json(enriched)
+  }
+
   if (resource === 'admin' && sub === 'reports' && request.method === 'GET') {
     await requireRole(supabase, request, 'admin')
     const status = request.nextUrl.searchParams.get('status')
