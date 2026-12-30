@@ -110,6 +110,7 @@ export function mapUniqueConstraintError(
   role: UserRole,
 ): ApiError | null {
   if (!error || error.code !== '23505') return null
+  console.error('duplicate key error:', error.message, error.details)
   const text = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase()
   const label = ROLE_LABELS[role]
   if (text.includes('phone')) {
@@ -244,6 +245,7 @@ export async function checkRegistrationConflicts(
   })
 
   if (error) {
+    console.error('check_registration_conflicts failed:', error)
     if (
       isMissingDbRoutineOrColumn(error) ||
       String(error.code ?? '') === '42501'
@@ -262,6 +264,7 @@ export async function checkRegistrationConflicts(
     | null
     | undefined
 
+  console.log('conflict check result:', row)
   return {
     email_exists_in_role: Boolean(row?.email_exists_in_role),
     phone_exists_in_role: Boolean(row?.phone_exists_in_role),
@@ -513,6 +516,7 @@ export async function registerWithSupabase(
   })
 
   if (error) {
+    console.error('signUp failed:', error.status, error.code, error.message)
     const message = error.message.toLowerCase()
     if (
       message.includes('already registered') ||

@@ -37,6 +37,16 @@ import { getAdminClient } from './admin'
 import { enforceRateLimit } from './rateLimit'
 import { COMMON_FACILITIES } from '@/types/property'
 
+const IMAGE_BUCKET = 'property-images'
+
+// Removes photo files from Supabase Storage. Call only after checking ownership.
+async function removeStoredImages(paths: string[]): Promise<void> {
+  if (paths.length === 0) return
+  const { error } = await getAdminClient().storage.from(IMAGE_BUCKET).remove(paths)
+  // A failed cleanup should not leave the database half updated.
+  if (error) console.error('Storage cleanup failed:', error.message)
+}
+
 type Context = { params: Promise<{ segments: string[] }> }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -441,54 +451,40 @@ async function uploadPropertyImages(
     .order('display_order')
 
   if (existingError) throw new ApiError(500, 'Unable to load property images.')
-
-  const cloudinary = await import('cloudinary')
-  if (
-    !process.env.CLOUDINARY_URL &&
-    (!process.env.CLOUDINARY_CLOUD_NAME ||
-      !process.env.CLOUDINARY_API_KEY ||
-      !process.env.CLOUDINARY_API_SECRET)
-  ) {
-    throw new ApiError(503, 'Image upload storage is not configured on the server.')
+  if ((existingImages ?? []).length + files.length > maxImages) {
+    throw new ApiError(422, `You can upload up to ${maxImages} images per property.`)
   }
 
-  const startOrder = (existingImages ?? []).length
+  const storage = getAdminClient().storage.from(IMAGE_BUCKET)
+  const extensions: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  }
+  const startOrder = (existingImages ?? []).reduce(
+    (next, image) => Math.max(next, Number(image.display_order) + 1),
+    0,
+  )
   const firstIsPrimary = (existingImages ?? []).length === 0
   const rows: Array<Record<string, unknown>> = []
 
   for (let index = 0; index < files.length; index += 1) {
     const file = files[index]
-    const publicId = `${propertyId}-${Date.now()}-${index}`
-    let uploadResult: { secure_url: string; public_id: string }
-    try {
-      uploadResult = await cloudinary.v2.uploader.upload(
-        `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`,
-        {
-          folder: `nawathena/properties/${propertyId}`,
-          public_id: publicId,
-          resource_type: 'image',
-          type: 'upload',
-        },
-      )
-    } catch {
-      await Promise.all(
-        rows.map((row) =>
-          row.public_id
-            ? cloudinary.v2.uploader.destroy(String(row.public_id)).catch(() => undefined)
-            : Promise.resolve(undefined),
-        ),
-      )
+    const path = `${propertyId}/${Date.now()}-${index}.${extensions[file.type]}`
+    const { error: uploadError } = await storage.upload(
+      path,
+      Buffer.from(await file.arrayBuffer()),
+      { contentType: file.type },
+    )
+    if (uploadError) {
+      console.error('Storage upload failed:', uploadError.message)
+      await removeStoredImages(rows.map((row) => String(row.public_id)))
       throw new ApiError(500, 'Unable to upload the image to storage.')
     }
-
-    if (!uploadResult?.secure_url || !uploadResult?.public_id) {
-      throw new ApiError(500, 'Unable to upload the image to storage.')
-    }
-
     rows.push({
       property_id: propertyId,
-      image_url: uploadResult.secure_url,
-      public_id: uploadResult.public_id,
+      image_url: storage.getPublicUrl(path).data.publicUrl,
+      public_id: path,
       is_primary: firstIsPrimary && index === 0,
       display_order: startOrder + index,
     })
@@ -499,13 +495,7 @@ async function uploadPropertyImages(
     .insert(rows)
 
   if (insertError) {
-    await Promise.all(
-      rows.map(async (row) =>
-        row.public_id
-          ? cloudinary.v2.uploader.destroy(String(row.public_id)).catch(() => undefined)
-          : undefined,
-      ),
-    )
+    await removeStoredImages(rows.map((row) => String(row.public_id)))
     throw new ApiError(500, 'Unable to store property images.')
   }
 
@@ -1116,13 +1106,7 @@ async function handleApiRequest(
     if (!image) throw new ApiError(404, 'Property image was not found.')
     await assertPropertyOwner(supabase, request, sub)
 
-    if (image.public_id) {
-      try {
-        await (await import('cloudinary')).v2.uploader.destroy(String(image.public_id))
-      } catch {
-        // Ignore storage cleanup failures so the database remains consistent.
-      }
-    }
+    if (image.public_id) await removeStoredImages([String(image.public_id)])
 
     const { error } = await supabase
       .from('property_images')
@@ -1165,15 +1149,9 @@ async function handleApiRequest(
 
     if (imageError) throw new ApiError(500, 'Unable to load property images.')
 
-    for (const image of images ?? []) {
-      if (image.public_id) {
-        try {
-          await (await import('cloudinary')).v2.uploader.destroy(String(image.public_id))
-        } catch {
-          // Ignore storage cleanup failures so the database remains consistent.
-        }
-      }
-    }
+    await removeStoredImages(
+      (images ?? []).flatMap((image) => (image.public_id ? [String(image.public_id)] : [])),
+    )
 
     const { error } = await supabase.from('properties').delete().eq('id', sub)
     if (error) throw new ApiError(500, 'Unable to delete the property.')
