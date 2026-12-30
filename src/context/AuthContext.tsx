@@ -89,15 +89,39 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const login = useCallback(
     async (payload: LoginPayload): Promise<AuthSessionResponse> => {
-      const result = await authService.login(payload)
-      if (result.requiresRoleSelection) {
-        setUser(null)
-        setPendingRoleSelection(toPublicRoles(result.availableRoles))
+      try {
+        const result = await authService.login(payload)
+        if (result.requiresRoleSelection) {
+          setUser(null)
+          setPendingRoleSelection(toPublicRoles(result.availableRoles))
+          return result
+        }
+        setPendingRoleSelection([])
+        setUser(result.user)
         return result
+      } catch (err) {
+        if (err instanceof AxiosError && err.response?.status === 409) {
+          const data = err.response.data as {
+            requires_role_selection?: boolean
+            available_roles?: UserRole[]
+            detail?: string
+          }
+          if (data?.requires_role_selection) {
+            const roles = toPublicRoles(data.available_roles)
+            setUser(null)
+            setPendingRoleSelection(roles)
+            return {
+              user: null,
+              session: null,
+              needsEmailConfirmation: false,
+              requiresRoleSelection: true,
+              availableRoles: roles,
+              message: data.detail,
+            }
+          }
+        }
+        throw err
       }
-      setPendingRoleSelection([])
-      setUser(result.user)
-      return result
     },
     [],
   )

@@ -1279,9 +1279,9 @@ async function handleApiRequest(
 
   if (resource === 'properties' && sub && isUuid(sub) && request.method === 'POST' && segments[2] === 'contact') {
     await enforceRateLimit(request, 'contact-owner', 15, 60_000)
-    const user = await currentUser(supabase, request)
+    const user = await currentUser(supabase, request, true)
     const property = await getProperty(supabase, sub)
-    if (property.owner_id === user.id) {
+    if (user && property.owner_id === user.id) {
       throw new ApiError(403, 'You cannot contact the owner of your own property.')
     }
     if (property.status !== 'approved') {
@@ -1312,9 +1312,9 @@ async function handleApiRequest(
       property_id: sub,
       owner_id: property.owner_id,
       contact_method: method,
-      visitor_name: user.full_name,
-      visitor_email: user.email,
-      visitor_phone: user.phone ?? null,
+      visitor_name: user?.full_name ?? null,
+      visitor_email: user?.email ?? null,
+      visitor_phone: user?.phone ?? null,
     })
     // A counting problem should not stop the customer reaching the owner.
     if (countError) console.error('Contact count failed:', countError.message)

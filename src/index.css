@@ -700,6 +700,8 @@ code {
   padding: 4px 10px;
   font-size: 0.8rem;
   font-weight: 600;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .profile-list {
@@ -710,8 +712,9 @@ code {
 
 .profile-list>div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--surface-subtle);
 }
@@ -725,6 +728,8 @@ code {
   margin: 0;
   font-weight: 600;
   font-size: 0.93rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .inline-meta {
@@ -2512,12 +2517,57 @@ code {
 /* Mobile-first layout defaults and progressive enhancements */
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body,
 #root,
 .app-shell {
   min-width: 0;
+  overflow-x: clip;
+}
+
+.catalog-stack > *,
+.dashboard-stack > *,
+.form-page-shell > *,
+.panel-card,
+.nw-card-body > div {
+  min-width: 0;
+}
+
+.photo-manage-bar {
+  flex-wrap: wrap;
+}
+
+.custom-facility-row input {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+@media (max-width: 600px) {
+  .detail-hero-card {
+    padding: 18px;
+  }
+
+  .checkbox-inline {
+    white-space: normal;
+  }
+
+  .leaflet-popup-content-wrapper {
+    max-width: calc(100vw - 64px);
+  }
+
+  .property-map-canvas,
+  .location-picker-canvas {
+    max-height: 55vh;
+  }
+}
+
+@media (max-width: 480px) {
+  .nw-footer-how .nw-steps {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
 }
 
 img,
@@ -2619,6 +2669,8 @@ button {
 
 .users-table-wrap {
   max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .users-table {
@@ -2785,7 +2837,7 @@ button {
 
 @media (max-width: 1279.99px) {
   .nw-categories {
-    grid-auto-rows: 94px;
+    grid-auto-rows: minmax(94px, auto);
   }
 
   .nw-categories a {

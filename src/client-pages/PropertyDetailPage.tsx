@@ -223,10 +223,6 @@ export function PropertyDetailPage() {
     if (!property) return
     setContactError(null)
     setContactUrl(null)
-    if (!isAuthenticated) {
-      navigate('/login', { state: { from: { pathname: `/properties/${property.id}` } } })
-      return
-    }
     setIsStartingContact(true)
     try {
       const { url } = await engagementService.contactPropertyOwner(property.id, method)

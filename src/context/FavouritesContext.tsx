@@ -5,11 +5,12 @@ import { useAuth } from './authContextValue'
 import { FavouritesContext } from './favouritesContextValue'
 
 export function FavouritesProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
+  const isCustomer = isAuthenticated && user?.role === 'customer'
   const [favouriteIds, setFavouriteIds] = useState<string[]>([])
 
   const refreshFavourites = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!isCustomer) {
       setFavouriteIds([])
       return
     }
@@ -19,11 +20,11 @@ export function FavouritesProvider({ children }: { children: ReactNode }) {
     } catch {
       setFavouriteIds([])
     }
-  }, [isAuthenticated])
+  }, [isCustomer])
 
   useEffect(() => {
     let active = true
-    if (!isAuthenticated) {
+    if (!isCustomer) {
       return () => {
         active = false
       }
@@ -39,11 +40,11 @@ export function FavouritesProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false
     }
-  }, [isAuthenticated])
+  }, [isCustomer])
 
   const effectiveIds = useMemo(
-    () => (isAuthenticated ? favouriteIds : []),
-    [isAuthenticated, favouriteIds],
+    () => (isCustomer ? favouriteIds : []),
+    [isCustomer, favouriteIds],
   )
 
   const isFavourite = useCallback(

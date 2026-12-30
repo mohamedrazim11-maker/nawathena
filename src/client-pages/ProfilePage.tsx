@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/useLanguage'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, CheckCircle2, Save, UserCircle2 } from 'lucide-react'
 import { useAuth } from '../context/authContextValue'
@@ -16,6 +16,14 @@ export function ProfilePage() {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!user) return
+    setFullName(user.full_name || '')
+    setPhone(user.phone || '')
+    setSecondaryPhone(user.secondary_phone || '')
+    setWhatsappPhone(user.whatsapp_phone || '')
+  }, [user?.id, user?.role])
 
   if (!user) return null
 

@@ -86,7 +86,11 @@ export function VerifyOtpPage() {
       const result = await authService.verifyOtp(email.trim().toLowerCase(), code)
       await refreshUser()
       clearStoredEmail()
-      navigate(result.user?.role === 'owner' ? '/owner/dashboard' : '/', {
+      if (result.requiresRoleSelection || !result.user) {
+        navigate('/login', { replace: true })
+        return
+      }
+      navigate(result.user.role === 'owner' ? '/owner/dashboard' : '/', {
         replace: true,
       })
     } catch (err) {

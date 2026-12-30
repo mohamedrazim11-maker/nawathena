@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeftRight,
   Building2,
@@ -25,13 +25,48 @@ const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Admin',
 }
 
+const LANGUAGE_PROMPT_STORAGE_KEY = 'nawathena_lang_prompt_seen_at'
+const LANGUAGE_PROMPT_COOLDOWN_MS = 4 * 60 * 60 * 1000
+
 export function Navbar() {
-  const { user, availableRoles, isAuthenticated, logout, selectRole } = useAuth()
+  const { user, availableRoles, isAuthenticated, isLoading, logout, selectRole } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const { language, setLanguage, t } = useLanguage()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [isSwitchingRole, setIsSwitchingRole] = useState(false)
+  const [showLanguagePrompt, setShowLanguagePrompt] = useState(false)
+
+  useEffect(() => {
+    if (isLoading || isAuthenticated) {
+      setShowLanguagePrompt(false)
+      return
+    }
+    try {
+      const raw = window.localStorage.getItem(LANGUAGE_PROMPT_STORAGE_KEY)
+      const lastSeen = raw ? Number(raw) : 0
+      const shouldShow =
+        !raw ||
+        !Number.isFinite(lastSeen) ||
+        Date.now() - lastSeen >= LANGUAGE_PROMPT_COOLDOWN_MS
+
+      if (shouldShow) {
+        setShowLanguagePrompt(true)
+        window.localStorage.setItem(LANGUAGE_PROMPT_STORAGE_KEY, String(Date.now()))
+      }
+    } catch {
+      setShowLanguagePrompt(true)
+    }
+  }, [isLoading, isAuthenticated])
+
+  const dismissLanguagePrompt = () => {
+    setShowLanguagePrompt(false)
+    try {
+      window.localStorage.setItem(LANGUAGE_PROMPT_STORAGE_KEY, String(Date.now()))
+    } catch {
+      // Ignore storage errors in restricted browsing modes.
+    }
+  }
 
   const handleLogout = async () => {
     setMobileOpen(false)
@@ -51,6 +86,8 @@ export function Navbar() {
     try {
       const switched = await selectRole(alternateRole)
       navigate(switched.role === 'owner' ? '/owner/dashboard' : '/')
+    } catch {
+      navigate('/login')
     } finally {
       setIsSwitchingRole(false)
     }
@@ -192,18 +229,42 @@ export function Navbar() {
               </div>
             )}
 
-            <label className="nwh-language">
-              <span className="sr-only">{t('Language')}</span>
-              <select
-                aria-label={t('Language')}
-                value={language}
-                onChange={(event) => setLanguage(event.target.value as Language)}
-              >
-                <option value="en">English</option>
-                <option value="si">සිංහල</option>
-                <option value="ta">தமிழ்</option>
-              </select>
-            </label>
+            <div className="nwh-language-wrap">
+              <label className="nwh-language">
+                <span className="sr-only">{t('Language')}</span>
+                <select
+                  aria-label={t('Language')}
+                  value={language}
+                  onChange={(event) => {
+                    setLanguage(event.target.value as Language)
+                    dismissLanguagePrompt()
+                  }}
+                >
+                  <option value="en">English</option>
+                  <option value="si">සිංහල</option>
+                  <option value="ta">தமிழ்</option>
+                </select>
+              </label>
+
+              {showLanguagePrompt && !isAuthenticated && (
+                <div className="nwh-lang-hint" role="status" aria-live="polite">
+                  <button
+                    type="button"
+                    className="nwh-lang-hint-close"
+                    onClick={dismissLanguagePrompt}
+                    aria-label="Close language notification"
+                  >
+                    <X size={14} />
+                  </button>
+                  <p className="nwh-lang-hint-en">
+                    Change language here (English / සිංහල)
+                  </p>
+                  <p className="nwh-lang-hint-si">
+                    භාෂාව වෙනස් කිරීමට මෙතැනින් තෝරන්න
+                  </p>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
