@@ -154,6 +154,18 @@ export function OwnerPropertiesPage() {
               )}
             </strong>
           </Link>
+          <div className="stat-box">
+            <span>{t("Phone calls")}</span>
+            <strong>
+              {Object.values(summary?.contact_counts ?? {}).reduce((total, item) => total + item.call, 0)}
+            </strong>
+          </div>
+          <div className="stat-box">
+            <span>WhatsApp</span>
+            <strong>
+              {Object.values(summary?.contact_counts ?? {}).reduce((total, item) => total + item.whatsapp, 0)}
+            </strong>
+          </div>
           <Link to="/owner/subscriptions" className="stat-box no-underline hover:border-[#0f766e]">
             <span>{t("Subscription status")}</span>
             <strong className="text-sm leading-snug">
@@ -212,6 +224,10 @@ export function OwnerPropertiesPage() {
                   </span>
                   <Link to={`/properties/${property.id}/edit`} className="font-semibold">{t("Manage photos")}</Link>
                 </div>
+                <p className="m-0 px-1 text-xs text-slate-600">
+                  {t("Phone calls")}: <strong>{summary?.contact_counts?.[property.id]?.call ?? 0}</strong>
+                  {' · '}WhatsApp: <strong>{summary?.contact_counts?.[property.id]?.whatsapp ?? 0}</strong>
+                </p>
                 <PropertyCard
                   property={property}
                   showOwnerActions

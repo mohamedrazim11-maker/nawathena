@@ -47,6 +47,38 @@ async function removeStoredImages(paths: string[]): Promise<void> {
   if (error) console.error('Storage cleanup failed:', error.message)
 }
 
+// Turns a saved number into international digits, e.g. 077 123 4567 -> 94771234567.
+function internationalNumber(value: string): string {
+  let digits = value.replace(/\D/g, '')
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  if (digits.length === 10 && digits.startsWith('0')) return `94${digits.slice(1)}`
+  if (digits.length === 9 && digits.startsWith('7')) return `94${digits}`
+  return digits
+}
+
+type ContactCounts = Record<string, { call: number; whatsapp: number }>
+
+// Call and WhatsApp clicks for each of one owner's properties.
+async function contactCounts(ownerId: string): Promise<ContactCounts> {
+  const counts: ContactCounts = {}
+  const pageSize = 1000
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await getAdminClient()
+      .from('contact_interactions')
+      .select('property_id,contact_method')
+      .eq('owner_id', ownerId)
+      .order('id')
+      .range(from, from + pageSize - 1)
+    if (error) throw new ApiError(500, 'Unable to load contact statistics.')
+    for (const row of data ?? []) {
+      const entry = (counts[String(row.property_id)] ??= { call: 0, whatsapp: 0 })
+      if (row.contact_method === 'call') entry.call += 1
+      if (row.contact_method === 'whatsapp') entry.whatsapp += 1
+    }
+    if ((data ?? []).length < pageSize) return counts
+  }
+}
+
 type Context = { params: Promise<{ segments: string[] }> }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -1049,6 +1081,7 @@ async function handleApiRequest(
         (inquiry) => inquiry.status === 'new',
       ).length,
       subscription_summary: subscriptionSummaryFromRows(subscriptions),
+      contact_counts: await contactCounts(owner.id),
     })
   }
 
@@ -1219,43 +1252,46 @@ async function handleApiRequest(
     if (property.owner_id === user.id) {
       throw new ApiError(403, 'You cannot contact the owner of your own property.')
     }
+    if (property.status !== 'approved') {
+      throw new ApiError(404, 'This property is not available for contact.')
+    }
     const method = body.method
     if (method !== 'call' && method !== 'whatsapp') {
       throw new ApiError(422, 'method must be either call or whatsapp.')
     }
 
-    if (method === 'call' && property.owner && !property.owner.has_mobile_number) {
-      throw new ApiError(422, 'This owner has not provided a contact number for calls.')
+    // Owner numbers are private, so read them on the server only.
+    const admin = getAdminClient()
+    const { data: owner, error: ownerError } = await admin
+      .from('profiles')
+      .select('phone,secondary_phone,whatsapp_phone')
+      .eq('id', property.owner_id)
+      .maybeSingle()
+    if (ownerError) throw new ApiError(500, 'Unable to load the owner contact details.')
+
+    const saved = method === 'call' ? owner?.phone || owner?.secondary_phone : owner?.whatsapp_phone
+    const number = internationalNumber(String(saved ?? ''))
+    if (!number) {
+      throw new ApiError(422, 'This owner has not provided a number for this contact method.')
     }
-    if (method === 'whatsapp' && property.owner && !property.owner.has_whatsapp_number) {
-      throw new ApiError(422, 'This owner has not provided a WhatsApp number.')
-    }
 
-    const rawMessage = typeof body.message === 'string' ? body.message.trim() : ''
-    const message =
-      rawMessage ||
-      (method === 'whatsapp'
-        ? 'Requested WhatsApp contact through Nawathena.'
-        : 'Requested a phone call through Nawathena.')
-    if (message.length < 5) throw new ApiError(422, 'Message must be at least 5 characters long.')
+    // Every click is counted against this owner and property.
+    const { error: countError } = await admin.from('contact_interactions').insert({
+      property_id: sub,
+      owner_id: property.owner_id,
+      contact_method: method,
+      visitor_name: user.full_name,
+      visitor_email: user.email,
+      visitor_phone: user.phone ?? null,
+    })
+    // A counting problem should not stop the customer reaching the owner.
+    if (countError) console.error('Contact count failed:', countError.message)
 
-    const { data: inquiry, error } = await supabase
-      .from('inquiries')
-      .insert({
-        property_id: sub,
-        sender_id: user.id,
-        sender_name: user.full_name,
-        sender_email: user.email,
-        sender_phone: user.phone ?? null,
-        message,
-        contact_method: method,
-      })
-      .select('id,property_id,sender_id,sender_name,sender_email,sender_phone,message,contact_method,status,created_at,updated_at')
-      .single()
-
-    if (error) throw new ApiError(500, 'Unable to start the contact request.')
-    const [hydrated] = await inquiryRows(supabase, (query) => query.eq('id', String(inquiry.id)))
-    return json(hydrated ?? inquiry, 201)
+    const text = `Hello, I saw your property "${property.title}" in ${property.town} on Nawathena. Is it still available?`
+    const url = method === 'call'
+      ? `tel:+${number}`
+      : `https://wa.me/${number}?text=${encodeURIComponent(text)}`
+    return json({ url })
   }
 
   if (resource === 'favourites' && !sub && request.method === 'GET') {

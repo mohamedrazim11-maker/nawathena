@@ -51,11 +51,10 @@ export const engagementService = {
   async contactPropertyOwner(
     propertyId: string,
     method: ContactMethod,
-    message?: string,
-  ): Promise<Inquiry> {
-    const res = await apiClient.post<Inquiry>(
+  ): Promise<{ url: string }> {
+    const res = await apiClient.post<{ url: string }>(
       `/api/v1/properties/${propertyId}/contact`,
-      message ? { method, message } : { method },
+      { method },
     )
     return res.data
   },

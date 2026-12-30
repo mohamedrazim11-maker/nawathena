@@ -42,8 +42,8 @@ import { ACCOMMODATION_TYPE_LABELS, formatLkr } from '../types/property'
 import type { Property } from '../types/property'
 
 const CONTACT_METHOD_LABELS: Record<ContactMethod, string> = {
-  call: 'Request a phone call',
-  whatsapp: 'Request WhatsApp contact',
+  call: 'Call',
+  whatsapp: 'WhatsApp',
 }
 
 export function PropertyDetailPage() {
@@ -77,7 +77,7 @@ export function PropertyDetailPage() {
 
   const [showContactOptions, setShowContactOptions] = useState(false)
   const [contactError, setContactError] = useState<string | null>(null)
-  const [contactSuccess, setContactSuccess] = useState<string | null>(null)
+  const [contactUrl, setContactUrl] = useState<string | null>(null)
   const [isStartingContact, setIsStartingContact] = useState(false)
 
   // Report listing state
@@ -259,16 +259,18 @@ export function PropertyDetailPage() {
   const handleOwnerContact = async (method: ContactMethod) => {
     if (!property) return
     setContactError(null)
-    setContactSuccess(null)
+    setContactUrl(null)
     if (!isAuthenticated) {
       navigate('/login', { state: { from: { pathname: `/properties/${property.id}` } } })
       return
     }
     setIsStartingContact(true)
     try {
-      await engagementService.contactPropertyOwner(property.id, method)
-      setContactSuccess(t('Your contact request was sent through Nawathena. The owner can respond using your profile contact details.'))
+      const { url } = await engagementService.contactPropertyOwner(property.id, method)
+      setContactUrl(url)
       setShowContactOptions(false)
+      // Opens the phone dialler or the WhatsApp chat.
+      window.location.href = url
     } catch (err) {
       setContactError(
         extractApiErrorMessage(err, t('Unable to start contact with the property owner.')),
@@ -609,14 +611,11 @@ export function PropertyDetailPage() {
                       >
                         <Phone size={15} />
                         {isStartingContact
-                          ? t('Sending request...')
+                          ? t('Opening...')
                           : ownerContactMethods.length
                             ? t('Contact owner')
                             : t('No contact number provided')}
                       </button>
-                      <span className="text-xs text-slate-500">
-                        {t("Contact requests stay on Nawathena; the owner's number is not revealed.")}
-                      </span>
                       {showContactOptions && (
                         <div className="flex flex-wrap gap-2" aria-label={t("Choose contact method")}>
                           {ownerContactMethods.map((method) => (
@@ -642,10 +641,10 @@ export function PropertyDetailPage() {
                           {contactError}
                         </span>
                       )}
-                      {contactSuccess && (
-                        <span className="text-sm text-emerald-700" role="status">
-                          {contactSuccess}
-                        </span>
+                      {contactUrl && (
+                        <a href={contactUrl} className="text-sm font-semibold text-emerald-700">
+                          {t('Tap here if it did not open')}
+                        </a>
                       )}
                     </dd>
                   </div>

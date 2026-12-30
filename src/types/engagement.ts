@@ -116,6 +116,7 @@ export interface OwnerDashboardSummary {
   total_inquiries: number
   unread_inquiries: number
   subscription_summary: SubscriptionSummary
+  contact_counts: Record<string, { call: number; whatsapp: number }>
 }
 
 export interface AdminDashboardStats {
