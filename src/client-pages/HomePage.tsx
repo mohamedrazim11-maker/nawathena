@@ -23,12 +23,6 @@ const CATEGORY_ICONS: Record<AccommodationType, string> = {
   short_term: 'short_stay',
 }
 
-const STEPS = [
-  { icon: 'navbar/browse', title: 'Search', text: 'Find your ideal place' },
-  { icon: 'utility/calendar', title: 'Contact', text: 'Get in touch with the owner' },
-  { icon: 'navbar/home', title: 'Stay', text: 'Enjoy your new home' },
-]
-
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
   return <img className="nw-icon" src={`/assets/${name}.png`} width={size} height={size} alt="" />
 }
@@ -165,19 +159,6 @@ export function HomePage() {
       </section>
 
       <section className="container nw-bottom">
-        <div>
-          <h2>{t("How Nawathena Works?")}</h2>
-          <ol className="nw-steps">
-            {STEPS.map(({ icon, title, text }) => (
-              <li key={title}>
-                <span><Icon name={icon} size={24} /></span>
-                <strong>{t(title)}</strong>
-                {t(text)}
-              </li>
-            ))}
-          </ol>
-        </div>
-
         <div className="nw-panel nw-why">
           <h2><Icon name="utility/map" size={26} />{' ' }{t("Why Choose Nawathena?")}</h2>
           <ul>

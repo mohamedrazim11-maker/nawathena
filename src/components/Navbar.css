@@ -1,0 +1,289 @@
+/* Navbar styles. All classes start with "nwh" so older rules in index.css
+   (.site-header, .nav-link, .header-account) no longer affect the navbar. */
+
+.nwh {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 10px 0;
+  background: var(--bg);
+}
+
+.nwh.is-home {
+  position: absolute;
+  width: 100%;
+  background: transparent;
+}
+
+/* A single white bar: nothing inside it has its own white box or border */
+.nwh-panel {
+  width: min(1400px, calc(100% - 24px));
+  margin-inline: auto;
+  padding: 6px 14px;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(12px);
+}
+
+.nwh-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+}
+
+.nwh-brand {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.nwh-brand img {
+  display: block;
+  width: auto;
+  height: 44px;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.nwh-actions,
+.nwh-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Every control on the right is exactly the same height */
+.nwh-button,
+.nwh-profile,
+.nwh-language select {
+  height: 42px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.nwh-button,
+.nwh-profile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nwh-button:hover,
+.nwh-profile:hover {
+  background: var(--surface-subtle);
+  text-decoration: none;
+}
+
+.nwh-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.nwh-button--icon {
+  width: 42px;
+  padding: 0;
+}
+
+.nwh-button--primary,
+.nwh-button--primary:hover {
+  background: var(--primary);
+  color: #fff;
+}
+
+.nwh-profile.is-active {
+  background: var(--primary-soft);
+}
+
+.nwh-profile-text {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.nwh-profile-text small {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.nwh-language {
+  display: flex;
+}
+
+.nwh-language select {
+  width: 112px;
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+/* Menu row */
+.nwh-nav {
+  display: none;
+}
+
+.nwh-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.nwh-link:hover {
+  background: var(--primary-soft);
+  text-decoration: none;
+}
+
+.nwh-link.is-active {
+  background: var(--primary);
+  color: #fff;
+}
+
+.nwh-link svg {
+  flex: 0 0 18px;
+  color: var(--primary);
+}
+
+.nwh-icon {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.nwh-link.is-active svg {
+  color: #fff;
+}
+
+.nwh-link.is-active .nwh-icon,
+.nwh-button--primary .nwh-icon {
+  filter: brightness(0) invert(1);
+}
+
+/* Mobile and tablet */
+.nwh-mobile {
+  width: calc(100% - 24px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  margin: 8px auto 0;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+}
+
+.nwh-mobile-list {
+  display: grid;
+  gap: 4px;
+}
+
+.nwh-mobile-auth {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+@media (max-width: 1279.98px) {
+  .nwh-account {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .nwh-panel {
+    padding: 8px 10px;
+  }
+
+  .nwh-brand img {
+    height: 40px;
+  }
+
+  .nwh-language select {
+    width: 90px;
+  }
+}
+
+/* Desktop: logo, menu and account share one row */
+@media (min-width: 1280px) {
+  .nwh-toggle.nwh-button,
+  .nwh-mobile {
+    display: none;
+  }
+
+  .nwh-nav {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .nwh-brand,
+  .nwh-actions {
+    flex: 0 0 auto;
+  }
+
+  .nwh-account {
+    gap: 2px;
+  }
+
+  .nwh-actions {
+    gap: 2px;
+    padding-left: 10px;
+    border-left: 1px solid var(--border);
+  }
+
+  .nwh-link {
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 0.88rem;
+  }
+
+  /* The home navbar floats over the photo, so push the hero text below it */
+  .nwh.is-home + main .nw-hero {
+    padding-top: 130px;
+    min-height: 540px;
+  }
+}
+
+/* Accounts with a Switch button: show Switch and Sign out as icons so the row fits */
+@media (min-width: 1280px) and (max-width: 1599.98px) {
+  .nwh-account:has(button + button) .nwh-label {
+    display: none;
+  }
+
+  .nwh-account:has(button + button) button.nwh-button {
+    width: 42px;
+    padding: 0;
+  }
+}
+
+/* Below 1536px the menu shows text only, so long menus stay on one line */
+@media (min-width: 1280px) and (max-width: 1535.98px) {
+  .nwh-nav .nwh-icon,
+  .nwh-nav svg {
+    display: none;
+  }
+}

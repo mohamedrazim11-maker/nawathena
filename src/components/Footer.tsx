@@ -13,12 +13,30 @@ const SOCIAL_LINKS = [
   { name: 'instagram', url: process.env.NEXT_PUBLIC_INSTAGRAM_URL },
 ]
 
+const STEPS = [
+  { icon: 'navbar/browse', title: 'Search', text: 'Find your ideal place' },
+  { icon: 'utility/calendar', title: 'Contact', text: 'Get in touch with the owner' },
+  { icon: 'navbar/home', title: 'Stay', text: 'Enjoy your new home' },
+]
+
 export function Footer() {
   const { t } = useLanguage()
   const { isAuthenticated, user } = useAuth()
 
   return (
     <footer className="nw-footer">
+      <div className="container nw-footer-how">
+        <h2>{t("How Nawathena Works?")}</h2>
+        <ol className="nw-steps">
+          {STEPS.map(({ icon, title, text }) => (
+            <li key={title}>
+              <span><img className="nw-icon" src={`/assets/${icon}.png`} width={24} height={24} alt="" /></span>
+              <strong>{t(title)}</strong>
+              {t(text)}
+            </li>
+          ))}
+        </ol>
+      </div>
       <div className="container">
         <Link to="/">
           <img className="nw-footer-logo" src="/assets/logos/navbar_logo.png" alt={t("Nawathena නවාතැන")} />

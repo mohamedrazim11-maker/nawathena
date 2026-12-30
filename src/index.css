@@ -2900,3 +2900,148 @@ button {
     font-size: 16px;
   }
 }
+
+/* ---- Navbar: logo and account on top, menu on its own row ---- */
+.site-header .btn-ghost,
+.site-header .btn-secondary {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+@media (min-width: 1280px) {
+  .site-header .header-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: min(1240px, calc(100% - 32px));
+    gap: 8px 12px;
+    padding-block: 10px;
+  }
+
+  .site-header .brand {
+    order: 1;
+  }
+
+  .header-account {
+    order: 2;
+    margin-left: auto;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .site-header .language-switcher {
+    order: 3;
+  }
+
+  .site-header nav {
+    order: 4;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .site-header nav .nav-link,
+  .header-account .nav-link {
+    gap: 6px;
+    padding: 8px 14px;
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+
+  .header-account .nav-link {
+    background: #fff;
+    color: var(--ink);
+  }
+
+  .header-account .nav-link.is-active {
+    background: var(--primary);
+    color: #fff;
+  }
+
+  /* The home header floats over the photo, so leave room for both rows. */
+  .site-header.is-home + main .nw-hero {
+    padding-top: 180px;
+    min-height: 580px;
+  }
+}
+
+/* ---- Featured listings: contained photos and more space ---- */
+.nw-featured {
+  padding: 56px 0 64px;
+}
+
+.nw-featured .nw-heading {
+  margin-bottom: 28px;
+}
+
+.nw-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 32px;
+}
+
+.nw-card-media {
+  display: block;
+  height: 210px;
+  overflow: hidden;
+}
+
+.nw-card-media img {
+  display: block;
+}
+
+.nw-card-media img.nw-card-empty {
+  margin: 0 auto;
+  height: 100%;
+  object-fit: contain;
+}
+
+.nw-card-body {
+  padding: 16px 16px 0;
+}
+
+.nw-card-meta {
+  padding: 14px 16px 18px;
+}
+
+/* ---- Home panels ---- */
+.nw-bottom {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  padding-bottom: 64px;
+}
+
+@media (min-width: 960px) {
+  .nw-bottom {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- "How Nawathena Works" in the footer ---- */
+.nw-footer > .nw-footer-how {
+  display: block;
+  padding: 32px 0 24px;
+  text-align: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.nw-footer-how h2 {
+  margin: 0 0 20px;
+  font-size: 1.25rem;
+}
+
+.nw-footer-how .nw-steps {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.nw-footer-how .nw-steps span {
+  background: #fff;
+}
+
+.nw-footer-how .nw-steps .nw-icon {
+  filter: none;
+}
