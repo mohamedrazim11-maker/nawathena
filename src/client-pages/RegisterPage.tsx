@@ -151,13 +151,6 @@ export function RegisterPage() {
           <span className="eyebrow">{t("Join Nawathena")}</span>
           <h1>{t("Create your account")}</h1>
           <p>{t("Choose whether you are looking for accommodation across Sri Lanka or advertising a property listing.")}</p>
-
-          <div className="aside-note">
-            <strong>{t("Role-based security")}</strong>
-            <p>{t("Public sign-up supports")} <strong>{t('Customer')}</strong> {t('and')}{' '}
-              <strong>{t("Property Owner")}</strong> {t('accounts. Each email and mobile number can only be registered once per role, and the same email can hold both Customer and Property Owner accounts using the same password.')}
-            </p>
-          </div>
         </aside>
 
         <div className="auth-card">
