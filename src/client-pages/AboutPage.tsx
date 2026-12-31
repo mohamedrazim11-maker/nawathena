@@ -23,7 +23,7 @@ export function AboutPage() {
           <article className="highlight-card">
             <div className="highlight-icon"><Building2 size={20} /></div>
             <h2>{t("Fair Owner Pricing")}</h2>
-            <p>{t("Accommodation seekers browse for free. Everything is free until the end of February 2027. From March, an owner’s first listing gets one free month, then each listing costs LKR 300 per month.")}</p>
+            <p>{t("Accommodation seekers browse for free. From February, property listing is a paid service at LKR 250 per post (non-refundable). Promotional offers and free ad posts may be available from time to time.")}</p>
           </article>
 
           <article className="highlight-card">

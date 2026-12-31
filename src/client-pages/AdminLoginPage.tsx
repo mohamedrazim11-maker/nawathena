@@ -65,7 +65,7 @@ export function AdminLoginPage() {
           <ul className="auth-benefits">
             <li>{t("Manage owner and customer profiles")}</li>
             <li>{t("Review property listings and reports")}</li>
-            <li>{t("Monitor platform subscriptions")}</li>
+            <li>{t("Monitor platform listings and payments")}</li>
           </ul>
         </aside>
 

@@ -46,7 +46,7 @@ export function ContactPage() {
           <h1 className="text-3xl font-bold text-slate-900 m-0">{t('Contact Nawathena')}</h1>
           <p className="text-slate-600 m-0">
             {t(
-              'Have questions about listing a property, subscriptions, or finding accommodation in Sri Lanka? Reach out to our team.',
+              'Have questions about listing a property, ad payments, or finding accommodation in Sri Lanka? Reach out to our team.',
             )}
           </p>
         </section>

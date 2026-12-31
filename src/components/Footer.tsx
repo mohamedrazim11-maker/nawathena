@@ -53,7 +53,7 @@ export function Footer() {
           ) : (
             <>
               <Link to="/dashboard">{t("My Dashboard")}</Link>
-              {user?.role === 'owner' && <Link to="/owner/subscriptions">{t('Owner Subscriptions')}</Link>}
+              {user?.role === 'owner' && <Link to="/owner/inquiries">{t('Owner Inquiries')}</Link>}
             </>
           )}
         </nav>

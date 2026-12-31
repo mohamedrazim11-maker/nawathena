@@ -12,7 +12,6 @@ import { AdminDashboardPage } from './client-pages/AdminDashboardPage'
 import { AdminLoginPage } from './client-pages/AdminLoginPage'
 import { AdminPropertiesPage } from './client-pages/AdminPropertiesPage'
 import { AdminReportsPage } from './client-pages/AdminReportsPage'
-import { AdminSubscriptionsPage } from './client-pages/AdminSubscriptionsPage'
 import { AdminUsersPage } from './client-pages/AdminUsersPage'
 import { AuthConfirmPage } from './client-pages/AuthConfirmPage'
 import { ContactPage } from './client-pages/ContactPage'
@@ -22,7 +21,6 @@ import { HomePage } from './client-pages/HomePage'
 import { LoginPage } from './client-pages/LoginPage'
 import { OwnerInquiriesPage } from './client-pages/OwnerInquiriesPage'
 import { OwnerPropertiesPage } from './client-pages/OwnerPropertiesPage'
-import { OwnerSubscriptionsPage } from './client-pages/OwnerSubscriptionsPage'
 import { ProfilePage } from './client-pages/ProfilePage'
 import { PropertiesPage } from './client-pages/PropertiesPage'
 import { PropertyDetailPage } from './client-pages/PropertyDetailPage'
@@ -146,14 +144,6 @@ export function App() {
                   </ProtectedRoute>
                 }
               />
-              <Route
-                path="/owner/subscriptions"
-                element={
-                  <ProtectedRoute allowedRoles={['owner']}>
-                    <OwnerSubscriptionsPage />
-                  </ProtectedRoute>
-                }
-              />
 
               {/* Admin pages */}
               <Route
@@ -189,14 +179,6 @@ export function App() {
                 element={
                   <ProtectedRoute allowedRoles={['admin']}>
                     <AdminReportsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/subscriptions"
-                element={
-                  <ProtectedRoute allowedRoles={['admin']}>
-                    <AdminSubscriptionsPage />
                   </ProtectedRoute>
                 }
               />

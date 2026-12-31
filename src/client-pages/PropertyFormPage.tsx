@@ -2,7 +2,7 @@ import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, ArrowLeft, Plus, Save, X } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LocationPickerMap } from '../components/LocationPickerMap'
 import { PropertyImageManager } from '../components/PropertyImageManager'
 import type { QueuedImageItem } from '../components/PropertyImageManager'
@@ -30,6 +30,7 @@ export function PropertyFormPage() {
   const isEditMode = Boolean(id)
   const { user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const [isLoadingInitial, setIsLoadingInitial] = useState(isEditMode)
   const [ownershipError, setOwnershipError] = useState<string | null>(null)
@@ -588,10 +589,7 @@ export function PropertyFormPage() {
             </div>
 
             <div className="field-group">
-              <span className="font-semibold">{t("Contact options for this property")}</span>
-              <p className="field-hint">
-                {t("Visitors send a request through Nawathena. Your phone numbers are never shown on the listing.")}
-              </p>
+              <span className="font-semibold">{t("Which contact options should be displayed to users?")}</span>
               <div className="flex flex-wrap gap-4">
                 {user?.phone && (
                   <label className="checkbox-inline">
@@ -600,7 +598,7 @@ export function PropertyFormPage() {
                       checked={contactMethods.includes('call')}
                       onChange={() => toggleContactMethod('call')}
                     />
-                    <span>{t("Allow mobile call requests")}</span>
+                    <span>{t("Mobile Call")} ({user.phone})</span>
                   </label>
                 )}
                 {user?.whatsapp_phone && (
@@ -610,18 +608,26 @@ export function PropertyFormPage() {
                       checked={contactMethods.includes('whatsapp')}
                       onChange={() => toggleContactMethod('whatsapp')}
                     />
-                    <span>{t("Allow WhatsApp contact requests")}</span>
+                    <span>WhatsApp ({user.whatsapp_phone})</span>
                   </label>
                 )}
               </div>
               {!user?.phone && (
-                <Link to="/profile" className="text-sm font-semibold text-[#0f766e]">
-                  {t("Add a mobile number in your profile to enable contact options")}
+                <Link
+                  to="/profile"
+                  state={{ returnTo: `${location.pathname}${location.search}` }}
+                  className="text-sm font-semibold text-[#0f766e]"
+                >
+                  {t("Add mobile number in profile")}
                 </Link>
               )}
               {user?.phone && !user.whatsapp_phone && (
-                <Link to="/profile" className="text-sm font-semibold text-[#0f766e]">
-                  {t("Add a WhatsApp number in your profile to enable WhatsApp requests")}
+                <Link
+                  to="/profile"
+                  state={{ returnTo: `${location.pathname}${location.search}` }}
+                  className="text-sm font-semibold text-[#0f766e]"
+                >
+                  {t("Add WhatsApp number in profile")}
                 </Link>
               )}
             </div>

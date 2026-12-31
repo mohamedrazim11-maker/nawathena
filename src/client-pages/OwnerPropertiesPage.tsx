@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react'
 import {
   AlertCircle,
   Building2,
+  Camera,
+  CheckCircle2,
+  Clock,
+  EyeOff,
   MessageSquare,
+  Phone,
   Plus,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -16,14 +21,14 @@ import { ACCOMMODATION_TYPE_OPTIONS } from '../types/property'
 import type { AccommodationType, Property } from '../types/property'
 
 const ADMIN_WHATSAPP = '94751630721'
-const MONTHLY_FEE = 300
+const POST_FEE = 250
 
 function sriLankaDate(daysAhead = 0) {
   return new Date(Date.now() + daysAhead * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
 }
 
 function payLink(property: Property) {
-  const text = `Hello, I want to pay LKR ${MONTHLY_FEE} for my Nawathena listing.\nListing ID: ${property.listing_code}\nTitle: ${property.title}\nI will attach my payment screenshot or bank slip.`
+  const text = `Hello, I want to pay LKR ${POST_FEE} (non-refundable) for my Nawathena listing.\nListing ID: ${property.listing_code}\nTitle: ${property.title}\nI will attach my payment screenshot or bank slip.`
   return `https://wa.me/${ADMIN_WHATSAPP}?text=${encodeURIComponent(text)}`
 }
 
@@ -38,6 +43,7 @@ export function OwnerPropertiesPage() {
 
   useEffect(() => {
     let active = true
+    setIsLoading(true)
     Promise.all([
       propertyService.listMyProperties({
         accommodation_type: selectedType,
@@ -114,72 +120,103 @@ export function OwnerPropertiesPage() {
     }
   }
 
+  const totalCalls = Object.values(summary?.contact_counts ?? {}).reduce(
+    (total, item) => total + item.call,
+    0,
+  )
+  const totalWhatsapp = Object.values(summary?.contact_counts ?? {}).reduce(
+    (total, item) => total + item.whatsapp,
+    0,
+  )
+  const todaySl = sriLankaDate()
+  const soonSl = sriLankaDate(7)
+
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
-        <section className="catalog-header">
+        <section className="owner-header">
           <div>
             <span className="eyebrow">{t("Owner Portal")}</span>
-            <h1>{t("Property Owner Dashboard")}</h1>
-            <p>{t("Manage your accommodation listings, availability, Cloudinary photos, customer inquiries, and monthly listing payments.")}</p>
+            <h1>{t("Owner Dashboard")}</h1>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="owner-header-actions">
             <Link to="/owner/inquiries" className="btn btn-secondary btn-sm">
-              <MessageSquare size={16} /> Inquiries ({summary?.total_inquiries ?? 0})
+              <MessageSquare size={16} />
+              <span>{t("Inquiries")} ({summary?.total_inquiries ?? 0})</span>
             </Link>
             <Link to="/properties/new" className="btn btn-primary btn-sm">
-              <Plus size={16} />{t("Add Property")}</Link>
+              <Plus size={16} />
+              <span>{t("Add Property")}</span>
+            </Link>
           </div>
         </section>
 
-        {/* Owner KPI Grid */}
-        <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="stat-box">
-            <span>{t("Total properties")}</span>
+        <section className="owner-kpi-grid" aria-label={t("Dashboard summary")}>
+          <div className="owner-kpi-card">
+            <div className="owner-kpi-top">
+              <span>{t("Total properties")}</span>
+              <Building2 size={16} />
+            </div>
             <strong>{summary?.total_properties ?? properties.length}</strong>
           </div>
-          <div className="stat-box">
-            <span>{t("Active properties")}</span>
-            <strong className="text-[#047857]">{summary?.active_properties ?? 0}</strong>
+          <div className="owner-kpi-card is-success">
+            <div className="owner-kpi-top">
+              <span>{t("Active")}</span>
+              <CheckCircle2 size={16} />
+            </div>
+            <strong>{summary?.active_properties ?? 0}</strong>
           </div>
-          <div className="stat-box">
-            <span>{t("Pending approval")}</span>
-            <strong className="text-[#b45309]">{summary?.pending_approval_properties ?? 0}</strong>
+          <div className="owner-kpi-card is-warning">
+            <div className="owner-kpi-top">
+              <span>{t("Pending")}</span>
+              <Clock size={16} />
+            </div>
+            <strong>{summary?.pending_approval_properties ?? 0}</strong>
           </div>
-          <div className="stat-box">
-            <span>{t("Unavailable")}</span>
-            <strong className="text-slate-600">{summary?.unavailable_properties ?? 0}</strong>
+          <div className="owner-kpi-card">
+            <div className="owner-kpi-top">
+              <span>{t("Unavailable")}</span>
+              <EyeOff size={16} />
+            </div>
+            <strong>{summary?.unavailable_properties ?? 0}</strong>
           </div>
-          <Link to="/owner/inquiries" className="stat-box no-underline hover:border-[#0f766e]">
-            <span>{t("Customer inquiries")}</span>
+          <Link to="/owner/inquiries" className="owner-kpi-card is-link">
+            <div className="owner-kpi-top">
+              <span>{t("Inquiries")}</span>
+              <MessageSquare size={16} />
+            </div>
             <strong>
               {summary?.total_inquiries ?? 0}
               {(summary?.unread_inquiries ?? 0) > 0 && (
-                <small className="ml-1.5 text-xs font-semibold text-[#0f766e]">
-                  ({summary?.unread_inquiries} new)
+                <small className="owner-kpi-badge">
+                  {summary?.unread_inquiries} {t("new")}
                 </small>
               )}
             </strong>
           </Link>
-          <div className="stat-box">
-            <span>{t("Phone calls")}</span>
-            <strong>
-              {Object.values(summary?.contact_counts ?? {}).reduce((total, item) => total + item.call, 0)}
-            </strong>
+          <div className="owner-kpi-card">
+            <div className="owner-kpi-top">
+              <span>{t("Phone calls")}</span>
+              <Phone size={16} />
+            </div>
+            <strong>{totalCalls}</strong>
           </div>
-          <div className="stat-box">
-            <span>WhatsApp</span>
-            <strong>
-              {Object.values(summary?.contact_counts ?? {}).reduce((total, item) => total + item.whatsapp, 0)}
-            </strong>
+          <div className="owner-kpi-card">
+            <div className="owner-kpi-top">
+              <span>WhatsApp</span>
+              <MessageSquare size={16} />
+            </div>
+            <strong>{totalWhatsapp}</strong>
           </div>
         </section>
 
-        <section className="panel-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-sm text-slate-600">{t("Filter your listings by accommodation category or jump directly to edit details and manage photos.")}</div>
+        <section className="owner-toolbar">
+          <h2 className="owner-toolbar-title">
+            {t("My Listings")} <span>({properties.length})</span>
+          </h2>
           <select
             aria-label={t("Filter by accommodation type")}
-            className="form-control sm:w-64"
+            className="form-control owner-toolbar-select"
             value={selectedType}
             onChange={(e) =>
               setSelectedType(e.target.value as AccommodationType | '')
@@ -209,47 +246,62 @@ export function OwnerPropertiesPage() {
         ) : properties.length === 0 ? (
           <section className="empty-state">
             <Building2 size={34} aria-hidden="true" />
-            <h2>{t("You have not added any properties yet")}</h2>
-            <p>{t("Publish your first boarding room, annex, apartment, house, hostel, or guest house listing — your first listing gets a free month.")}</p>
+            <h2>{t("No properties yet")}</h2>
             <Link to="/properties/new" className="btn btn-primary btn-sm">
-              <Plus size={16} />{t("Add your first property")}</Link>
+              <Plus size={16} />{t("Add Property")}</Link>
           </section>
         ) : (
           <section className="property-grid" aria-label={t("My property listings")}>
-            {properties.map((property) => (
-              <div key={property.id} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs px-1">
-                  <span className="text-slate-500">{t("Moderation:")}<strong className="uppercase">{t(property.status)}</strong>
-                  </span>
-                  <Link to={`/properties/${property.id}/edit`} className="font-semibold">{t("Manage photos")}</Link>
+            {properties.map((property) => {
+              const isPaidActive = Boolean(property.paid_until && property.paid_until >= todaySl)
+              const needsPayment = !property.paid_until || property.paid_until < soonSl
+              const calls = summary?.contact_counts?.[property.id]?.call ?? 0
+              const whatsapp = summary?.contact_counts?.[property.id]?.whatsapp ?? 0
+
+              return (
+                <div key={property.id} className="owner-listing-item">
+                  <div className="owner-listing-bar">
+                    <div className="owner-listing-badges">
+                      <span className={`owner-pill is-${property.status}`}>
+                        {t(property.status)}
+                      </span>
+                      <span className="owner-pill is-code">
+                        #{property.listing_code}
+                      </span>
+                      <span className={`owner-pill ${isPaidActive ? 'is-paid' : 'is-unpaid'}`}>
+                        {isPaidActive
+                          ? `${t("Active until")} ${property.paid_until}`
+                          : t("Unpaid")}
+                      </span>
+                    </div>
+                    <div className="owner-listing-stats">
+                      <span><Phone size={13} /> {calls}</span>
+                      <span><MessageSquare size={13} /> {whatsapp}</span>
+                      <Link to={`/properties/${property.id}/edit`} className="owner-photos-link">
+                        <Camera size={13} /> {t("Photos")}
+                      </Link>
+                      {needsPayment && (
+                        <a
+                          className="btn btn-primary btn-sm owner-pay-btn"
+                          href={payLink(property)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Pay LKR {POST_FEE}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  <PropertyCard
+                    property={property}
+                    showOwnerActions
+                    isBusy={busyId === property.id}
+                    onToggleAvailability={handleToggleAvailability}
+                    onDelete={handleDelete}
+                  />
                 </div>
-                <p className="m-0 px-1 text-xs text-slate-600">
-                  {t("Phone calls")}: <strong>{summary?.contact_counts?.[property.id]?.call ?? 0}</strong>
-                  {' · '}WhatsApp: <strong>{summary?.contact_counts?.[property.id]?.whatsapp ?? 0}</strong>
-                </p>
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
-                  <span>
-                    Listing ID: <strong>#{property.listing_code}</strong>
-                    {' · '}
-                    {property.paid_until && property.paid_until >= sriLankaDate()
-                      ? `Active until ${property.paid_until}`
-                      : 'Not paid: hidden from customers'}
-                  </span>
-                  {(!property.paid_until || property.paid_until < sriLankaDate(7)) && (
-                    <a className="btn btn-primary btn-sm" href={payLink(property)} target="_blank" rel="noreferrer">
-                      Pay LKR {MONTHLY_FEE}
-                    </a>
-                  )}
-                </div>
-                <PropertyCard
-                  property={property}
-                  showOwnerActions
-                  isBusy={busyId === property.id}
-                  onToggleAvailability={handleToggleAvailability}
-                  onDelete={handleDelete}
-                />
-              </div>
-            ))}
+              )
+            })}
           </section>
         )}
       </div>

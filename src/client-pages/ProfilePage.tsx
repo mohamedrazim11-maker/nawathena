@@ -2,6 +2,7 @@ import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, CheckCircle2, Save, UserCircle2 } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/authContextValue'
 import { extractApiErrorMessage } from '../services/api'
 import { engagementService } from '../services/engagementService'
@@ -9,6 +10,9 @@ import { engagementService } from '../services/engagementService'
 export function ProfilePage() {
   const { t } = useLanguage()
   const { user, refreshUser } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const returnTo = (location.state as { returnTo?: string } | null)?.returnTo
   const [fullName, setFullName] = useState(user?.full_name || '')
   const [phone, setPhone] = useState(user?.phone || '')
   const [secondaryPhone, setSecondaryPhone] = useState(user?.secondary_phone || '')
@@ -40,6 +44,10 @@ export function ProfilePage() {
         whatsapp_phone: phone.trim() ? whatsappPhone.trim() || null : null,
       })
       await refreshUser()
+      if (returnTo) {
+        navigate(returnTo, { replace: true })
+        return
+      }
       setSuccess(t('Your profile has been updated.'))
     } catch (err) {
       setError(extractApiErrorMessage(err, t('Failed to update profile.')))

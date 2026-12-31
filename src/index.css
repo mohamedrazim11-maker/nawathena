@@ -2570,6 +2570,204 @@ body,
   }
 }
 
+/* ---- Owner Dashboard ---- */
+.owner-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.owner-header h1 {
+  margin: 2px 0 0;
+  font-size: clamp(1.5rem, 3vw, 2.05rem);
+}
+
+.owner-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.owner-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
+}
+
+.owner-kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.owner-kpi-card.is-link {
+  text-decoration: none;
+}
+
+.owner-kpi-card.is-link:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+}
+
+.owner-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.owner-kpi-card strong {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 1.55rem;
+  line-height: 1.1;
+}
+
+.owner-kpi-card.is-success strong,
+.owner-kpi-card.is-success svg {
+  color: #047857;
+}
+
+.owner-kpi-card.is-warning strong,
+.owner-kpi-card.is-warning svg {
+  color: #b45309;
+}
+
+.owner-kpi-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.owner-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.owner-toolbar-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.owner-toolbar-title span {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.owner-toolbar-select {
+  width: min(260px, 100%);
+}
+
+.owner-listing-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.owner-listing-bar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.owner-listing-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.owner-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+}
+
+.owner-pill.is-approved,
+.owner-pill.is-paid {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.owner-pill.is-pending {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.owner-pill.is-rejected,
+.owner-pill.is-unpaid {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.owner-listing-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.owner-listing-stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.owner-photos-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.owner-pay-btn {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.76rem;
+}
+
 img,
 video {
   max-width: 100%;

@@ -3,7 +3,6 @@ import {
   ArrowLeftRight,
   Building2,
   ClipboardCheck,
-  CreditCard,
   Flag,
   LayoutDashboard,
   LogOut,
@@ -156,10 +155,6 @@ export function Navbar() {
                 <MessageSquare size={18} />
                 <span>{t('Inquiries')}</span>
               </Link>
-              <Link to="/owner/subscriptions" className={navClass(isActive('/owner/subscriptions'))}>
-                <CreditCard size={18} />
-                <span>{t('Subscriptions')}</span>
-              </Link>
             </>
           )}
 
@@ -300,7 +295,6 @@ export function Navbar() {
                     <Link to="/owner/dashboard" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Owner Dashboard')}</Link>
                     <Link to="/properties/new" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Add Property')}</Link>
                     <Link to="/owner/inquiries" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Manage Inquiries')}</Link>
-                    <Link to="/owner/subscriptions" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Subscriptions')}</Link>
                   </>
                 )}
                 {user.role === 'admin' && (
@@ -309,7 +303,6 @@ export function Navbar() {
                     <Link to="/admin/users" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('User Management')}</Link>
                     <Link to="/admin/properties" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Property Approval')}</Link>
                     <Link to="/admin/reports" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Reports')}</Link>
-                    <Link to="/admin/subscriptions" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Subscriptions')}</Link>
                   </>
                 )}
                 <Link to="/profile" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Profile Management')}</Link>
