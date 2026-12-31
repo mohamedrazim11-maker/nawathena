@@ -8,21 +8,22 @@ export function ContactPage() {
 
   return (
     <main className="catalog-page">
-      <div className="container max-w-2xl space-y-6">
-        <section className="space-y-2">
+      <div className="container contact-shell">
+        <section className="contact-header">
           <span className="eyebrow">{t('Get in Touch')}</span>
-          <h1 className="text-3xl font-bold text-slate-900 m-0">{t('Contact Nawathena')}</h1>
+          <h1>{t('Contact Nawathena')}</h1>
         </section>
 
-        <section className="panel-card space-y-4">
-          <h2>{t('Email')}</h2>
-          <a
-            href={`mailto:${CONTACT_EMAIL}`}
-            className="inline-flex items-center gap-2 text-base font-semibold text-[#0f766e]"
-          >
-            <Mail size={18} />
-            <span>{CONTACT_EMAIL}</span>
-          </a>
+        <section className="panel-card contact-card">
+          <div className="contact-icon-badge" aria-hidden="true">
+            <Mail size={24} />
+          </div>
+          <div className="contact-card-body">
+            <span className="contact-label">{t('Email')}</span>
+            <a href={`mailto:${CONTACT_EMAIL}`} className="contact-email-link">
+              {CONTACT_EMAIL}
+            </a>
+          </div>
         </section>
       </div>
     </main>
