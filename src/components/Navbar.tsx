@@ -304,8 +304,6 @@ export function Navbar() {
                     <Link to="/admin/reports" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Reports')}</Link>
                   </>
                 )}
-                <Link to="/about" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('About Us')}</Link>
-                <Link to="/contact" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Contact Us')}</Link>
                 <Link to="/profile" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Profile Management')}</Link>
                 {alternateRole && (
                   <button
@@ -322,7 +320,12 @@ export function Navbar() {
                   {t('Sign out')}
                 </button>
               </>
-            ) : (
+            ) : null}
+
+            <Link to="/about" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('About Us')}</Link>
+            <Link to="/contact" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Contact Us')}</Link>
+
+            {!isAuthenticated && (
               <div className="nwh-mobile-auth">
                 <Link to="/login" className="nwh-button" onClick={() => setMobileOpen(false)}>{t('Sign in')}</Link>
                 <Link to="/register" className="nwh-button nwh-button--primary" onClick={() => setMobileOpen(false)}>{t('Register')}</Link>
