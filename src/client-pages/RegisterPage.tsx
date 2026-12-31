@@ -46,6 +46,7 @@ export function RegisterPage() {
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  /* OTP redirect kept for later use:
   // The email is remembered for this tab so the code page survives a refresh.
   const goToOtp = (value: string) => {
     try {
@@ -55,6 +56,7 @@ export function RegisterPage() {
     }
     navigate('/verify-otp')
   }
+  */
 
   const passwordChecks = useMemo(
     () => ({
@@ -125,10 +127,12 @@ export function RegisterPage() {
         role,
       })
 
+      /* OTP confirmation redirect kept for later use:
       if (result.needsEmailConfirmation) {
         goToOtp(trimmedEmail)
         return
       }
+      */
 
       const nextRoute =
         (result.user?.role ?? role) === 'owner'

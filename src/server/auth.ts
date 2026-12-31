@@ -555,18 +555,40 @@ export async function registerWithSupabase(
     }
   }
 
-  if (!data.session) {
-    return {
-      user: null,
-      session: null,
-      needsEmailConfirmation: true,
-      requiresRoleSelection: false,
-      availableRoles: [role],
-      message: 'Enter the 6-digit code we sent to your email.',
+  let activeUser = data.user
+  let activeSession = data.session
+
+  if (!activeSession) {
+    // Email confirmation / OTP is currently disabled; auto-confirm and sign in immediately.
+    const admin = tryGetAdminClient()
+    if (admin) {
+      await admin.auth.admin.updateUserById(activeUser.id, { email_confirm: true })
+      const { data: signInData } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      })
+      if (signInData.session && signInData.user) {
+        activeUser = signInData.user
+        activeSession = signInData.session
+      }
+    }
+
+    if (!activeSession) {
+      /* OTP confirmation flow kept for later use:
+      return {
+        user: null,
+        session: null,
+        needsEmailConfirmation: true,
+        requiresRoleSelection: false,
+        availableRoles: [role],
+        message: 'Enter the 6-digit code we sent to your email.',
+      }
+      */
+      throw new ApiError(500, 'Unable to complete registration session. Please try signing in.')
     }
   }
 
-  const user = await ensureProfile(supabase, data.user, {
+  const user = await ensureProfile(supabase, activeUser, {
     full_name: fullName,
     phone,
     secondary_phone: secondaryPhone,
@@ -576,7 +598,7 @@ export async function registerWithSupabase(
 
   return {
     user,
-    session: data.session,
+    session: activeSession,
     needsEmailConfirmation: false,
     requiresRoleSelection: false,
     availableRoles: user.available_roles ?? [role],

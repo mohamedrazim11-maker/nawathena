@@ -97,6 +97,7 @@ export function LoginPage() {
         navigate(resolvePostLoginRoute(result.user.role, requestedPath), { replace: true })
       }
     } catch (err) {
+      /* OTP redirect kept for later use:
       // An unverified account goes to the code page, where a new code can be requested.
       if (/email not confirmed/i.test(extractApiErrorMessage(err))) {
         try {
@@ -107,6 +108,7 @@ export function LoginPage() {
         navigate('/verify-otp')
         return
       }
+      */
       setError(extractApiErrorMessage(err, t('Unable to sign in. Check your credentials.')))
     } finally {
       setIsSubmitting(false)

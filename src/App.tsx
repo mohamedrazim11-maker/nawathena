@@ -14,7 +14,8 @@ import { AdminLoginPage } from './client-pages/AdminLoginPage'
 import { AdminPropertiesPage } from './client-pages/AdminPropertiesPage'
 import { AdminReportsPage } from './client-pages/AdminReportsPage'
 import { AdminUsersPage } from './client-pages/AdminUsersPage'
-import { AuthConfirmPage } from './client-pages/AuthConfirmPage'
+// OTP & confirmation pages kept for later use:
+// import { AuthConfirmPage } from './client-pages/AuthConfirmPage'
 import { ContactPage } from './client-pages/ContactPage'
 import { CustomerInquiriesPage } from './client-pages/CustomerInquiriesPage'
 import { FavouritesPage } from './client-pages/FavouritesPage'
@@ -27,7 +28,7 @@ import { PropertiesPage } from './client-pages/PropertiesPage'
 import { PropertyDetailPage } from './client-pages/PropertyDetailPage'
 import { PropertyFormPage } from './client-pages/PropertyFormPage'
 import { RegisterPage } from './client-pages/RegisterPage'
-import { VerifyOtpPage } from './client-pages/VerifyOtpPage'
+// import { VerifyOtpPage } from './client-pages/VerifyOtpPage'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -71,8 +72,10 @@ export function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/adminNawathen/login" element={<AdminLoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              {/* OTP & confirmation routes hidden for now (kept for later use):
               <Route path="/verify-otp" element={<VerifyOtpPage />} />
               <Route path="/auth/confirm" element={<AuthConfirmPage />} />
+              */}
               <Route path="/about" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
 
