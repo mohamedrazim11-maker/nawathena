@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Footer } from './components/Footer'
 import { Navbar } from './components/Navbar'
 import { ProtectedRoute } from './components/ProtectedRoute'
@@ -28,6 +29,14 @@ import { PropertyFormPage } from './client-pages/PropertyFormPage'
 import { RegisterPage } from './client-pages/RegisterPage'
 import { VerifyOtpPage } from './client-pages/VerifyOtpPage'
 
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }, [pathname])
+  return null
+}
+
 function RoleDashboardRedirect() {
   const { user, isLoading } = useAuth()
   if (isLoading) {
@@ -48,6 +57,7 @@ export function App() {
   return (
     <LanguageProvider>
       <BrowserRouter>
+        <ScrollToTop />
         <RouteSEO />
         <AuthProvider>
           <FavouritesProvider>
