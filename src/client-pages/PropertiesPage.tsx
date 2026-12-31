@@ -168,7 +168,8 @@ export function PropertiesPage() {
   const [radiusKm, setRadiusKm] = useState<RadiusKm>(applied.radiusKm)
   const [sortBy, setSortBy] = useState<SearchSortOption>(applied.sortBy)
 
-  const [showMap, setShowMap] = useState(true)
+  const MAP_ENABLED = false
+  const [showMap, setShowMap] = useState(false)
   const [landmarks, setLandmarks] = useState<Landmark[]>([])
   const [searchCenter, setSearchCenter] = useState<Landmark | null>(null)
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null)
@@ -435,7 +436,7 @@ export function PropertiesPage() {
             <p>{t("Search by town, budget, facilities, availability, or PostGIS proximity around universities, hospitals, workplaces, railway stations, and bus terminals.")}</p>
           </div>
           <div className="header-cta-group">
-            {user && (
+            {MAP_ENABLED && user && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -824,7 +825,7 @@ export function PropertiesPage() {
           </div>
         )}
 
-        {user && showMap && (
+        {MAP_ENABLED && user && showMap && (
           <section className="map-showcase-card">
             {activeLandmark && !distanceComparison && properties.length > 0 && (
               <p className="panel-hint map-helper-note">{t("Radius filter uses")}<strong>{t('PostGIS straight-line distance')}</strong>.

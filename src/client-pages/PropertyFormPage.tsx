@@ -482,14 +482,16 @@ export function PropertyFormPage() {
               </div>
             </div>
 
-            <LocationPickerMap
-              latitude={Number(latitude) || 6.9271}
-              longitude={Number(longitude) || 79.8612}
-              onChange={(lat, lng) => {
-                setLatitude(String(lat))
-                setLongitude(String(lng))
-              }}
-            />
+            {Boolean(false) && (
+              <LocationPickerMap
+                latitude={Number(latitude) || 6.9271}
+                longitude={Number(longitude) || 79.8612}
+                onChange={(lat, lng) => {
+                  setLatitude(String(lat))
+                  setLongitude(String(lng))
+                }}
+              />
+            )}
 
             <div className="field-group">
               <label>{t("Facilities")}</label>

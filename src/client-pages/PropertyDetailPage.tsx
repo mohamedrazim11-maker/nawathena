@@ -607,7 +607,7 @@ export function PropertyDetailPage() {
           </section>
         </div>
 
-        {isAuthenticated && (
+        {Boolean(false) && isAuthenticated && (
           <section className="panel-card map-comparison-section">
             <div className="panel-header">
               <h2>

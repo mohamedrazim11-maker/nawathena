@@ -1,11 +1,10 @@
 import { useLanguage } from '../i18n/useLanguage'
-import { Mail, MapPin, Phone } from 'lucide-react'
+import { Mail, MapPin } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/authContextValue'
 
 const CURRENT_YEAR = new Date().getFullYear()
-const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL
-const SUPPORT_PHONE = process.env.NEXT_PUBLIC_SUPPORT_PHONE
+const SUPPORT_EMAIL = 'nawathena.info@gmail.com'
 
 const SOCIAL_LINKS = [
   { name: 'facebook', url: process.env.NEXT_PUBLIC_FACEBOOK_URL },
@@ -70,8 +69,7 @@ export function Footer() {
         </div>
         <span className="inline-flex items-center gap-1.5">
           <MapPin size={16} />{t("Sri Lanka")}</span>
-        {SUPPORT_EMAIL && <a href={`mailto:${SUPPORT_EMAIL}`}><Mail size={16} /> {SUPPORT_EMAIL}</a>}
-        {SUPPORT_PHONE && <a href={`tel:${SUPPORT_PHONE}`}><Phone size={16} /> {SUPPORT_PHONE}</a>}
+        <a href={`mailto:${SUPPORT_EMAIL}`}><Mail size={16} /> {SUPPORT_EMAIL}</a>
         <small>&copy; {CURRENT_YEAR} Nawathena</small>
       </div>
     </footer>

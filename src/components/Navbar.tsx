@@ -123,14 +123,6 @@ export function Navbar() {
             <img className="nwh-icon" src="/assets/navbar/browse.png" alt="" />
             <span>{t('Browse')}</span>
           </Link>
-          <Link to="/about" className={navClass(isActive('/about'))}>
-            <img className="nwh-icon" src="/assets/navbar/about_us.png" alt="" />
-            <span>{t('About Us')}</span>
-          </Link>
-          <Link to="/contact" className={navClass(isActive('/contact'))}>
-            <img className="nwh-icon" src="/assets/navbar/contact.png" alt="" />
-            <span>{t('Contact')}</span>
-          </Link>
 
           {isAuthenticated && user?.role === 'customer' && (
             <>
@@ -174,6 +166,15 @@ export function Navbar() {
               </Link>
             </>
           )}
+
+          <Link to="/about" className={navClass(isActive('/about'))}>
+            <img className="nwh-icon" src="/assets/navbar/about_us.png" alt="" />
+            <span>{t('About Us')}</span>
+          </Link>
+          <Link to="/contact" className={navClass(isActive('/contact'))}>
+            <img className="nwh-icon" src="/assets/navbar/contact.png" alt="" />
+            <span>{t('Contact')}</span>
+          </Link>
         </nav>
 
           <div className="nwh-actions">
@@ -278,12 +279,10 @@ export function Navbar() {
       {mobileOpen && (
         <div className="nwh-mobile">
           <div className="nwh-mobile-list">
+            <Link to="/" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Home')}</Link>
             <Link to="/properties" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Browse Accommodation')}</Link>
-            <Link to="/about" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('About Us')}</Link>
-            <Link to="/contact" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Contact Us')}</Link>
             {isAuthenticated && user ? (
               <>
-                <Link to={user.role === 'customer' ? '/profile' : '/dashboard'} className="nwh-link" onClick={() => setMobileOpen(false)}>{t(user.role === 'customer' ? 'My Profile' : 'Dashboard')}</Link>
                 {user.role === 'customer' && (
                   <>
                     <Link to="/customer/favourites" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Favourite Properties')}</Link>
@@ -305,6 +304,8 @@ export function Navbar() {
                     <Link to="/admin/reports" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Reports')}</Link>
                   </>
                 )}
+                <Link to="/about" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('About Us')}</Link>
+                <Link to="/contact" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Contact Us')}</Link>
                 <Link to="/profile" className="nwh-link" onClick={() => setMobileOpen(false)}>{t('Profile Management')}</Link>
                 {alternateRole && (
                   <button
