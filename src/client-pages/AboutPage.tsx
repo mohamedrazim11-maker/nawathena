@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/useLanguage'
-import { Building2, Compass, ShieldCheck } from 'lucide-react'
+import { Building2, Compass, FileText, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 export function AboutPage() {
@@ -32,6 +32,16 @@ export function AboutPage() {
             <p>{t("Role-based access control, owner verification, and admin moderation keep listings accurate and accountable.")}</p>
           </article>
         </div>
+
+        <section id="terms" className="panel-card space-y-2.5" aria-label={t("Terms & Conditions")}>
+          <h2 className="m-0 flex items-center gap-2">
+            <FileText size={19} className="text-[#0f766e]" />
+            <span>{t("Terms & Conditions")}</span>
+          </h2>
+          <p className="text-sm text-slate-600 leading-relaxed m-0">
+            {t("Through Nawathena, customers contact property owners directly and make all rental, deposit, or booking payments directly to the property owners — not through this site. Nawathena is an advertising and property promotion platform only, and the site is not responsible for any disputes, agreements, payments, or other issues between customers and property owners.")}
+          </p>
+        </section>
 
         <div className="panel-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
