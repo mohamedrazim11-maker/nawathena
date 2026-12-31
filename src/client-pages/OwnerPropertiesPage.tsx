@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Phone,
   Plus,
+  X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { PropertyCard } from '../components/PropertyCard'
@@ -40,6 +41,14 @@ export function OwnerPropertiesPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [showPromoPopup, setShowPromoPopup] = useState(true)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setShowPromoPopup(false)
+    }, 5000)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -305,6 +314,31 @@ export function OwnerPropertiesPage() {
           </section>
         )}
       </div>
+
+      {showPromoPopup && (
+        <div className="owner-promo-backdrop" role="dialog" aria-modal="true" aria-label={t('January Free Offer')}>
+          <div className="owner-promo-modal">
+            <button
+              type="button"
+              className="owner-promo-close"
+              onClick={() => setShowPromoPopup(false)}
+              aria-label={t('Dismiss notification')}
+            >
+              <X size={16} />
+            </button>
+            <div className="owner-promo-spinner" aria-hidden="true">
+              <svg viewBox="0 0 36 36" className="owner-promo-ring">
+                <circle className="owner-promo-ring-track" cx="18" cy="18" r="15" />
+                <circle className="owner-promo-ring-fill" cx="18" cy="18" r="15" />
+              </svg>
+            </div>
+            <div className="owner-promo-copy">
+              <strong>{t('January Free Offer')}</strong>
+              <span>{t('Upload your property for free for January month!')}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

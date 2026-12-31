@@ -1,7 +1,7 @@
 import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, CheckCircle2 } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Plus } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { PropertyCard } from '../components/PropertyCard'
 import { useAuth } from '../context/authContextValue'
@@ -139,6 +139,16 @@ export function HomePage() {
           )
         })}
       </nav>
+
+      <div className="container nw-post-cta">
+        <Link
+          to={isOwner ? '/owner/dashboard' : '/register?role=owner'}
+          className="btn btn-primary nw-post-btn"
+        >
+          <Plus size={18} aria-hidden="true" />
+          <span>{t('Post Property')}</span>
+        </Link>
+      </div>
 
       <section className="container nw-featured">
         <div className="nw-heading">

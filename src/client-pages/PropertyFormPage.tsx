@@ -1,7 +1,7 @@
 import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { AlertCircle, ArrowLeft, Plus, Save, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Plus, Save, ShieldCheck, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LocationPickerMap } from '../components/LocationPickerMap'
 import { PropertyImageManager } from '../components/PropertyImageManager'
@@ -43,6 +43,7 @@ export function PropertyFormPage() {
   const [monthlyRent, setMonthlyRent] = useState('')
   const [securityDeposit, setSecurityDeposit] = useState('')
   const [createdPropertyId, setCreatedPropertyId] = useState<string | null>(null)
+  const [publishedPropertyId, setPublishedPropertyId] = useState<string | null>(null)
   const effectivePropertyId = id ?? createdPropertyId
   const [district, setDistrict] = useState('Colombo')
   const [town, setTown] = useState(SRI_LANKA_DISTRICT_CITIES.Colombo?.[0] || 'Colombo')
@@ -241,6 +242,12 @@ export function PropertyFormPage() {
         }
       }
 
+      if (!isEditMode) {
+        setPublishedPropertyId(saved.id)
+        window.scrollTo({ top: 0, left: 0, behavior: 'smooth' })
+        return
+      }
+
       navigate(`/properties/${saved.id}`, { replace: true })
     } catch (err) {
       setSubmitError(
@@ -257,6 +264,56 @@ export function PropertyFormPage() {
         <div className="spinner" aria-hidden="true" />
         <p>{t("Loading listing editor...")}</p>
       </div>
+    )
+  }
+
+  if (publishedPropertyId) {
+    return (
+      <main className="catalog-page">
+        <div className="container max-w-2xl space-y-5">
+          <section className="panel-card space-y-4">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 size={28} className="text-[#047857] shrink-0" />
+              <div>
+                <h1 className="text-xl font-bold text-slate-900 m-0">
+                  {t('Property Published')}
+                </h1>
+                <p className="text-sm text-[#b45309] font-semibold m-0 mt-1 inline-flex items-center gap-1.5">
+                  <Clock size={15} />
+                  {t('Please wait until an admin approves your listing before it goes live.')}
+                </p>
+              </div>
+            </div>
+
+            <div className="panel-card bg-slate-50 space-y-2.5" aria-label={t('Privacy Policy')}>
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <ShieldCheck size={17} className="text-[#0f766e]" />
+                <span>{t('Nawathena Privacy Policy')}</span>
+              </div>
+              <div className="text-xs text-slate-600 space-y-2 leading-relaxed">
+                <p className="m-0">
+                  {t('When you publish a property on Nawathena, we store your name, email address, phone/WhatsApp numbers, and property listing details (photos, address, and availability).')}
+                </p>
+                <p className="m-0">
+                  {t('Your contact options are used only to connect accommodation seekers with you via call or WhatsApp, and your email is used for account verification and admin moderation updates.')}
+                </p>
+                <p className="m-0">
+                  {t('We do not sell or share your personal information with third parties. For privacy or account deletion requests, contact nawathena.info@gmail.com.')}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link to="/owner/dashboard" className="btn btn-primary btn-sm">
+                {t('Go to Owner Dashboard')}
+              </Link>
+              <Link to={`/properties/${publishedPropertyId}`} className="btn btn-secondary btn-sm">
+                {t('View Listing')}
+              </Link>
+            </div>
+          </section>
+        </div>
+      </main>
     )
   }
 

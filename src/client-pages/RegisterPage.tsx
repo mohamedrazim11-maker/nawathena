@@ -43,7 +43,6 @@ export function RegisterPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [acceptedPrivacyPolicy, setAcceptedPrivacyPolicy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -111,10 +110,6 @@ export function RegisterPage() {
     }
     if (password !== confirmPassword) {
       setError(t('Passwords do not match.'))
-      return
-    }
-    if (role === 'owner' && !isAddingSecondRole && !acceptedPrivacyPolicy) {
-      setError(t('Please read and accept the Privacy Policy to register as a Property Owner.'))
       return
     }
 
@@ -361,37 +356,6 @@ export function RegisterPage() {
                 />
               </div>
             </div>
-
-            {role === 'owner' && !isAddingSecondRole && (
-              <section className="panel-card space-y-2.5 bg-slate-50" aria-label={t('Privacy Policy')}>
-                <strong className="text-sm text-slate-900">{t('Nawathena Privacy Policy (Property Owners)')}</strong>
-                <div className="text-xs text-slate-600 space-y-1.5 max-h-36 overflow-y-auto pr-1 leading-relaxed">
-                  <p className="m-0">
-                    {t('When you register as a Property Owner on Nawathena, we collect your name, email address, phone/WhatsApp numbers, and property listing details (photos, address, pricing, and availability).')}
-                  </p>
-                  <p className="m-0">
-                    {t('Your contact numbers are used to connect you with accommodation seekers via call or WhatsApp, and your email is used for account verification and moderation notices.')}
-                  </p>
-                  <p className="m-0">
-                    {t('Listing fees (LKR 250 per post from February, non-refundable) apply per published listing unless covered by a promotional offer or free post.')}
-                  </p>
-                  <p className="m-0">
-                    {t('We do not sell your personal information to third parties. For privacy or account deletion requests, contact nawathena.info@gmail.com.')}
-                  </p>
-                </div>
-                <label className="checkbox-inline pt-1">
-                  <input
-                    type="checkbox"
-                    checked={acceptedPrivacyPolicy}
-                    onChange={(e) => setAcceptedPrivacyPolicy(e.target.checked)}
-                    required
-                  />
-                  <span className="text-xs font-semibold text-slate-800">
-                    {t('I have read and agree to the Nawathena Privacy Policy')}
-                  </span>
-                </label>
-              </section>
-            )}
 
             <button
               type="submit"
