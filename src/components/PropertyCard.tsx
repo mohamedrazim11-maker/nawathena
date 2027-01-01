@@ -3,11 +3,13 @@ import { useState } from 'react'
 import {
   ArrowRight,
   Building2,
+  Check,
   CheckCircle2,
   Compass,
   Heart,
   MapPin,
   Pencil,
+  Share2,
   ToggleLeft,
   ToggleRight,
   Trash2,
@@ -17,6 +19,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/authContextValue'
 import { useFavourites } from '../context/favouritesContextValue'
+import { copyListingUrl } from '../services/propertyService'
 import { ACCOMMODATION_TYPE_LABELS, formatLkr } from '../types/property'
 import type { Property } from '../types/property'
 
@@ -42,6 +45,7 @@ export function PropertyCard({
   const { isFavourite, toggleFavourite } = useFavourites()
   const navigate = useNavigate()
   const [favPending, setFavPending] = useState(false)
+  const [copiedLink, setCopiedLink] = useState(false)
 
   const saved = isFavourite(property.id)
   const visibleFacilities = property.facilities.slice(0, 4)
@@ -261,6 +265,21 @@ export function PropertyCard({
             className="btn btn-secondary btn-sm"
           >
             <Pencil size={15} />{t("Edit")}</Link>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              void copyListingUrl(property.id).then((ok) => {
+                if (!ok) return
+                setCopiedLink(true)
+                window.setTimeout(() => setCopiedLink(false), 2000)
+              })
+            }}
+          >
+            {copiedLink ? <Check size={15} /> : <Share2 size={15} />}
+            {copiedLink ? t('Copied!') : t('Share Link')}
+          </button>
 
           <button
             type="button"

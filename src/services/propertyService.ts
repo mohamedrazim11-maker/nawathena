@@ -183,3 +183,33 @@ export const propertyService = {
     return response.data
   },
 }
+
+/**
+ * Copy the public listing URL for a property to the user's clipboard.
+ */
+export async function copyListingUrl(propertyId: string | number): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  const url = `${window.location.origin}/properties/${propertyId}`
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url)
+      return true
+    }
+  } catch {
+    // Fall through to execCommand fallback below.
+  }
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = url
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const copied = document.execCommand('copy')
+    document.body.removeChild(textarea)
+    return copied
+  } catch {
+    return false
+  }
+}

@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   Compass,
   Flag,
@@ -14,6 +15,7 @@ import {
   Pencil,
   Phone,
   Route,
+  Share2,
   ToggleLeft,
   ToggleRight,
   Trash2,
@@ -28,7 +30,7 @@ import { useFavourites } from '../context/favouritesContextValue'
 import { extractApiErrorMessage } from '../services/api'
 import { engagementService } from '../services/engagementService'
 import { locationService } from '../services/locationService'
-import { propertyService } from '../services/propertyService'
+import { copyListingUrl, propertyService } from '../services/propertyService'
 import { updatePageMetadata } from '../services/seo'
 import { LANDMARK_CATEGORY_LABELS, LANDMARK_CATEGORY_OPTIONS } from '../types/location'
 import type {
@@ -57,6 +59,7 @@ export function PropertyDetailPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)
+  const [copiedLink, setCopiedLink] = useState(false)
 
   const [landmarks, setLandmarks] = useState<Landmark[]>([])
   const [landmarkCategory, setLandmarkCategory] = useState<LandmarkCategory | ''>('')
@@ -366,6 +369,20 @@ export function PropertyDetailPage() {
                   className="btn btn-secondary btn-sm"
                 >
                   <Pencil size={15} />{t("Edit Listing")}</Link>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    void copyListingUrl(property.id).then((ok) => {
+                      if (!ok) return
+                      setCopiedLink(true)
+                      window.setTimeout(() => setCopiedLink(false), 2000)
+                    })
+                  }}
+                >
+                  {copiedLink ? <Check size={15} /> : <Share2 size={15} />}
+                  {copiedLink ? t('Copied!') : t('Share Link')}
+                </button>
                 <button
                   type="button"
                   className="btn btn-danger btn-sm"
