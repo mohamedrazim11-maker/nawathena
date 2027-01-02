@@ -108,6 +108,9 @@ export function WelcomeModal() {
               )}
             </p>
             <p className="nw-welcome-highlight">
+              {t('Free for January — no payment needed.')}
+            </p>
+            <p className="nw-welcome-highlight">
               {t('No middlemen. Direct connections between property owners and customers.')}
             </p>
           </div>
