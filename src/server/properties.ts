@@ -167,7 +167,10 @@ function normalizePropertyFields(payload: Record<string, unknown>, create: boole
   } as const
   for (const field of textFields) {
     if (!(field in payload) && !create) continue
-    const value = String(payload[field] ?? '').trim().replace(/\s+/g, ' ')
+    let value = String(payload[field] ?? '').trim().replace(/\s+/g, ' ')
+    if (field === 'town' && !value && normalized.district) {
+      value = String(normalized.district)
+    }
     const [min, max] = limits[field]
     if (value.length < min || value.length > max) {
       throw new ApiError(
