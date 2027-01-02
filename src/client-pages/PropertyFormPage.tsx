@@ -511,34 +511,6 @@ export function PropertyFormPage() {
               />
             </div>
 
-            <div className="field-row">
-              <div className="field-group">
-                <label htmlFor="prop-lat">{t("Latitude")}</label>
-                <input
-                  id="prop-lat"
-                  className="form-control"
-                  type="number"
-                  step="any"
-                  value={latitude}
-                  onChange={(e) => setLatitude(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="prop-lng">{t("Longitude")}</label>
-                <input
-                  id="prop-lng"
-                  className="form-control"
-                  type="number"
-                  step="any"
-                  value={longitude}
-                  onChange={(e) => setLongitude(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-
             {Boolean(false) && (
               <LocationPickerMap
                 latitude={Number(latitude) || 6.9271}
