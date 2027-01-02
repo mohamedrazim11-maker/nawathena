@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { ArrowRight, CheckCircle2, Plus } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { PropertyCard } from '../components/PropertyCard'
+import { WelcomeModal } from '../components/WelcomeModal'
 import { useAuth } from '../context/authContextValue'
 import { propertyService } from '../services/propertyService'
 import { ACCOMMODATION_TYPE_OPTIONS } from '../types/property'
@@ -94,6 +95,7 @@ export function HomePage() {
 
   return (
     <main className="flex-1">
+      <WelcomeModal />
       <section className="nw-hero">
         <h1 lang="si">නවාතැන</h1>
         <p className="nw-tagline" lang="si">සැනසුම සොයා ගන්න...</p>
