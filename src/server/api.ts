@@ -1936,6 +1936,201 @@ async function handleApiRequest(
     return json(mapSubscription(updated as unknown as Record<string, unknown>))
   }
 
+  if (resource === 'notifications' && sub === 'mine' && request.method === 'GET') {
+    const owner = await requireRole(supabase, request, 'owner')
+    const { data, error } = await supabase
+      .from('owner_notifications')
+      .select('id,recipient_id,sender_id,title,message,is_read,read_by,created_at')
+      .or(`recipient_id.eq.${owner.id},recipient_id.is.null`)
+      .order('created_at', { ascending: false })
+      .limit(50)
+
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') {
+        return json([])
+      }
+      throw new ApiError(500, 'Unable to load notifications.')
+    }
+
+    const mapped = (data ?? []).map((row) => {
+      const rec = row as unknown as Record<string, unknown>
+      const recipientId = (rec.recipient_id as string | null) ?? null
+      const readBy = Array.isArray(rec.read_by) ? (rec.read_by as string[]) : []
+      return {
+        id: String(rec.id),
+        recipient_id: recipientId,
+        sender_id: (rec.sender_id as string | null) ?? null,
+        title: String(rec.title),
+        message: String(rec.message),
+        is_broadcast: recipientId === null,
+        is_read: recipientId === null ? readBy.includes(owner.id) : Boolean(rec.is_read),
+        created_at: String(rec.created_at),
+      }
+    })
+    return json(mapped)
+  }
+
+  if (resource === 'notifications' && sub && isUuid(sub) && request.method === 'PATCH' && segments[2] === 'read') {
+    const owner = await requireRole(supabase, request, 'owner')
+    const { data: existing, error: loadError } = await supabase
+      .from('owner_notifications')
+      .select('id,recipient_id,sender_id,title,message,is_read,read_by,created_at')
+      .eq('id', sub)
+      .maybeSingle()
+
+    if (loadError) throw new ApiError(500, 'Unable to load notification.')
+    if (!existing) throw new ApiError(404, 'Notification was not found.')
+
+    const rec = existing as unknown as Record<string, unknown>
+    const recipientId = (rec.recipient_id as string | null) ?? null
+    if (recipientId !== null && recipientId !== owner.id) {
+      throw new ApiError(403, 'You cannot update another owner notification.')
+    }
+
+    const nextChanges =
+      recipientId === null
+        ? {
+            read_by: Array.from(
+              new Set([
+                ...(Array.isArray(rec.read_by) ? (rec.read_by as string[]) : []),
+                owner.id,
+              ]),
+            ),
+          }
+        : { is_read: true }
+
+    const { data: updated, error: updateError } = await supabase
+      .from('owner_notifications')
+      .update(nextChanges)
+      .eq('id', sub)
+      .select('id,recipient_id,sender_id,title,message,is_read,read_by,created_at')
+      .single()
+
+    if (updateError) throw new ApiError(500, 'Unable to mark notification as read.')
+    const upd = updated as unknown as Record<string, unknown>
+    const updRecipient = (upd.recipient_id as string | null) ?? null
+    const updReadBy = Array.isArray(upd.read_by) ? (upd.read_by as string[]) : []
+    return json({
+      id: String(upd.id),
+      recipient_id: updRecipient,
+      sender_id: (upd.sender_id as string | null) ?? null,
+      title: String(upd.title),
+      message: String(upd.message),
+      is_broadcast: updRecipient === null,
+      is_read: updRecipient === null ? updReadBy.includes(owner.id) : Boolean(upd.is_read),
+      created_at: String(upd.created_at),
+    })
+  }
+
+  if (resource === 'admin' && sub === 'notifications' && request.method === 'GET') {
+    await requireRole(supabase, request, 'admin')
+    const { data, error } = await supabase
+      .from('owner_notifications')
+      .select('id,recipient_id,sender_id,title,message,is_read,read_by,created_at,recipient:profiles!owner_notifications_recipient_id_fkey(full_name)')
+      .order('created_at', { ascending: false })
+      .limit(50)
+
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') {
+        return json([])
+      }
+      throw new ApiError(500, 'Unable to load notifications.')
+    }
+
+    const mapped = (data ?? []).map((row) => {
+      const rec = row as unknown as Record<string, unknown>
+      const recipientId = (rec.recipient_id as string | null) ?? null
+      const recipient = (rec.recipient as { full_name?: string } | null) ?? null
+      return {
+        id: String(rec.id),
+        recipient_id: recipientId,
+        recipient_name: recipient?.full_name ?? null,
+        sender_id: (rec.sender_id as string | null) ?? null,
+        title: String(rec.title),
+        message: String(rec.message),
+        is_broadcast: recipientId === null,
+        is_read: Boolean(rec.is_read),
+        created_at: String(rec.created_at),
+      }
+    })
+    return json(mapped)
+  }
+
+  if (resource === 'admin' && sub === 'notifications' && request.method === 'POST') {
+    const admin = await requireRole(supabase, request, 'admin')
+    const title = String(body.title ?? '').trim()
+    const message = String(body.message ?? '').trim()
+    const recipientIdsRaw = body.recipient_ids
+
+    if (title.length < 2 || title.length > 120) {
+      throw new ApiError(422, 'Title must be between 2 and 120 characters.')
+    }
+    if (message.length < 2 || message.length > 2000) {
+      throw new ApiError(422, 'Message must be between 2 and 2000 characters.')
+    }
+
+    const rowsToInsert: Array<{
+      recipient_id: string | null
+      sender_id: string
+      title: string
+      message: string
+    }> = []
+
+    if (recipientIdsRaw === 'all') {
+      rowsToInsert.push({
+        recipient_id: null,
+        sender_id: admin.id,
+        title,
+        message,
+      })
+    } else if (Array.isArray(recipientIdsRaw) && recipientIdsRaw.length > 0) {
+      const cleanIds = Array.from(
+        new Set(recipientIdsRaw.map((id) => String(id).trim()).filter((id) => isUuid(id))),
+      )
+      if (cleanIds.length === 0) {
+        throw new ApiError(422, 'Select at least one valid property owner.')
+      }
+      for (const recipientId of cleanIds) {
+        rowsToInsert.push({
+          recipient_id: recipientId,
+          sender_id: admin.id,
+          title,
+          message,
+        })
+      }
+    } else {
+      throw new ApiError(422, 'Specify "all" or select at least one property owner.')
+    }
+
+    const { data: inserted, error } = await supabase
+      .from('owner_notifications')
+      .insert(rowsToInsert)
+      .select('id,recipient_id,sender_id,title,message,is_read,read_by,created_at')
+
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') {
+        throw new ApiError(503, 'Notifications table is not created yet in Supabase.')
+      }
+      throw new ApiError(500, 'Unable to send notification.')
+    }
+
+    const mapped = (inserted ?? []).map((row) => {
+      const rec = row as unknown as Record<string, unknown>
+      const recipientId = (rec.recipient_id as string | null) ?? null
+      return {
+        id: String(rec.id),
+        recipient_id: recipientId,
+        sender_id: (rec.sender_id as string | null) ?? null,
+        title: String(rec.title),
+        message: String(rec.message),
+        is_broadcast: recipientId === null,
+        is_read: Boolean(rec.is_read),
+        created_at: String(rec.created_at),
+      }
+    })
+    return json(mapped, 201)
+  }
+
   if (resource === 'locations' && sub === 'landmarks' && request.method === 'GET') {
     return json(await listLandmarks(supabase, request))
   }

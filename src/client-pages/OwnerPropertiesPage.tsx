@@ -2,8 +2,10 @@ import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import {
   AlertCircle,
+  Bell,
   Building2,
   Camera,
+  Check,
   CheckCircle2,
   Clock,
   EyeOff,
@@ -17,7 +19,7 @@ import { PropertyCard } from '../components/PropertyCard'
 import { extractApiErrorMessage } from '../services/api'
 import { engagementService } from '../services/engagementService'
 import { propertyService } from '../services/propertyService'
-import type { OwnerDashboardSummary } from '../types/engagement'
+import type { OwnerDashboardSummary, OwnerNotification } from '../types/engagement'
 import { ACCOMMODATION_TYPE_OPTIONS } from '../types/property'
 import type { AccommodationType, Property } from '../types/property'
 
@@ -41,6 +43,8 @@ export function OwnerPropertiesPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notifications, setNotifications] = useState<OwnerNotification[]>([])
+  const [showNotifications, setShowNotifications] = useState(false)
   const [showPromoPopup, setShowPromoPopup] = useState(true)
 
   useEffect(() => {
@@ -60,12 +64,14 @@ export function OwnerPropertiesPage() {
         offset: 0,
       }),
       engagementService.getOwnerSummary(),
+      engagementService.getMyNotifications().catch(() => [] as OwnerNotification[]),
     ])
-      .then(([propsRes, summaryRes]) => {
+      .then(([propsRes, summaryRes, notifRes]) => {
         if (active) {
           setError(null)
           setProperties(propsRes.items)
           setSummary(summaryRes)
+          setNotifications(notifRes)
         }
       })
       .catch((err) => {
@@ -140,6 +146,19 @@ export function OwnerPropertiesPage() {
   const todaySl = sriLankaDate()
   const soonSl = sriLankaDate(7)
 
+  const unreadNotifications = notifications.filter((item) => !item.is_read).length
+
+  const handleMarkNotificationRead = async (notificationId: string) => {
+    try {
+      const updated = await engagementService.markNotificationRead(notificationId)
+      setNotifications((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      )
+    } catch {
+      // Non-fatal
+    }
+  }
+
   return (
     <main className="catalog-page">
       <div className="container catalog-stack">
@@ -149,6 +168,17 @@ export function OwnerPropertiesPage() {
             <h1>{t("Owner Dashboard")}</h1>
           </div>
           <div className="owner-header-actions">
+            <button
+              type="button"
+              className={`btn btn-sm ${showNotifications ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setShowNotifications((prev) => !prev)}
+            >
+              <Bell size={16} />
+              <span>{t("Notifications")}</span>
+              {unreadNotifications > 0 && (
+                <span className="owner-notif-badge">{unreadNotifications}</span>
+              )}
+            </button>
             <Link to="/owner/inquiries" className="btn btn-secondary btn-sm">
               <MessageSquare size={16} />
               <span>{t("Inquiries")} ({summary?.total_inquiries ?? 0})</span>
@@ -159,6 +189,53 @@ export function OwnerPropertiesPage() {
             </Link>
           </div>
         </section>
+
+        {showNotifications && (
+          <section className="panel-card owner-notif-panel" aria-label={t("Notifications")}>
+            <div className="panel-header">
+              <h2>
+                <Bell size={18} /> {t("Notifications")}
+              </h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowNotifications(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            {notifications.length === 0 ? (
+              <p className="panel-hint">{t("No notifications right now.")}</p>
+            ) : (
+              <div className="owner-notif-list">
+                {notifications.map((notif) => (
+                  <article
+                    key={notif.id}
+                    className={`owner-notif-item ${notif.is_read ? '' : 'is-unread'}`}
+                  >
+                    <div className="owner-notif-item-head">
+                      <strong>{notif.title}</strong>
+                      <span className="owner-notif-time">
+                        {new Date(notif.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <p>{notif.message}</p>
+                    {!notif.is_read && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => void handleMarkNotificationRead(notif.id)}
+                      >
+                        <Check size={14} />
+                        <span>{t("Mark as read")}</span>
+                      </button>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         <section className="owner-kpi-grid" aria-label={t("Dashboard summary")}>
           <div className="owner-kpi-card">
