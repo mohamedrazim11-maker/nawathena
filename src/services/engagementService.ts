@@ -9,9 +9,11 @@ import type {
   InquiryCreatePayload,
   InquiryStatus,
   OwnerDashboardSummary,
+  OwnerNotification,
   PropertyModerationPayload,
   PropertyReport,
   ReportStatus,
+  SendOwnerNotificationPayload,
   Subscription,
   SubscriptionCheckoutIntent,
   SubscriptionStatus,
@@ -228,6 +230,33 @@ export const engagementService = {
     const res = await apiClient.patch<Subscription>(
       `/api/v1/admin/subscriptions/${subscriptionId}/status`,
       { status, payment_reference: paymentReference },
+    )
+    return res.data
+  },
+
+  async getMyNotifications(): Promise<OwnerNotification[]> {
+    const res = await apiClient.get<OwnerNotification[]>('/api/v1/notifications/mine')
+    return res.data
+  },
+
+  async markNotificationRead(notificationId: string): Promise<OwnerNotification> {
+    const res = await apiClient.patch<OwnerNotification>(
+      `/api/v1/notifications/${notificationId}/read`,
+    )
+    return res.data
+  },
+
+  async adminListNotifications(): Promise<OwnerNotification[]> {
+    const res = await apiClient.get<OwnerNotification[]>('/api/v1/admin/notifications')
+    return res.data
+  },
+
+  async adminSendNotification(
+    payload: SendOwnerNotificationPayload,
+  ): Promise<OwnerNotification[]> {
+    const res = await apiClient.post<OwnerNotification[]>(
+      '/api/v1/admin/notifications',
+      payload,
     )
     return res.data
   },

@@ -151,3 +151,21 @@ export interface AdminUserUpdatePayload {
 export interface PropertyModerationPayload {
   status: Extract<PropertyStatus, 'approved' | 'rejected' | 'archived'>
 }
+
+export interface OwnerNotification {
+  id: string
+  recipient_id: string | null
+  recipient_name?: string | null
+  sender_id: string | null
+  title: string
+  message: string
+  is_broadcast: boolean
+  is_read: boolean
+  created_at: string
+}
+
+export interface SendOwnerNotificationPayload {
+  title: string
+  message: string
+  recipient_ids: 'all' | string[]
+}

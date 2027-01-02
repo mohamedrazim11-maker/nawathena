@@ -2781,6 +2781,80 @@ body,
   font-size: 0.76rem;
 }
 
+.owner-notif-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.owner-notif-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.owner-notif-list {
+  display: grid;
+  gap: 10px;
+}
+
+.owner-notif-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  background: var(--surface);
+  display: grid;
+  gap: 6px;
+}
+
+.owner-notif-item.is-unread {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.owner-notif-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.owner-notif-time {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.owner-notif-item p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  white-space: pre-wrap;
+}
+
+.admin-owner-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.admin-owner-option {
+  font-size: 0.86rem;
+}
+
 /* ---- Contact Page ---- */
 .contact-shell {
   max-width: 620px;
