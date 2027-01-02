@@ -153,6 +153,10 @@ export const engagementService = {
     return res.data
   },
 
+  async adminDeleteUser(userId: string): Promise<void> {
+    await apiClient.delete(`/api/v1/admin/users/${userId}`)
+  },
+
   async adminListProperties(status?: PropertyStatus | ''): Promise<Property[]> {
     const params = status ? { status } : undefined
     const res = await apiClient.get<Property[]>('/api/v1/admin/properties', {

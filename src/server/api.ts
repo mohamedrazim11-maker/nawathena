@@ -817,6 +817,67 @@ async function adminUpdateUser(
   return mapProfile(updated)
 }
 
+async function adminDeleteUser(
+  supabase: SupabaseClient,
+  admin: UserRecord,
+  userId: string,
+) {
+  if (userId === admin.id) {
+    throw new ApiError(400, 'You cannot delete your own administrator account.')
+  }
+
+  const adminDb = getAdminClient()
+  const { data: existing, error: loadError } = await adminDb
+    .from('profiles')
+    .select(PROFILE_COLUMNS)
+    .eq('id', userId)
+    .maybeSingle()
+
+  if (loadError) throw new ApiError(500, 'Unable to load the user profile.')
+  if (!existing) throw new ApiError(404, 'User was not found.')
+
+  const target = mapProfile(existing as unknown as Record<string, unknown>)
+
+  if (target.role === 'admin' && target.is_active) {
+    const { data: activeAdmins } = await adminDb
+      .from('profiles')
+      .select('id')
+      .eq('role', 'admin')
+      .eq('is_active', true)
+    if ((activeAdmins?.length ?? 0) <= 1) {
+      throw new ApiError(400, 'At least one active administrator is required.')
+    }
+  }
+
+  const { error: deleteProfileError } = await adminDb
+    .from('profiles')
+    .delete()
+    .eq('id', userId)
+
+  if (deleteProfileError) {
+    throw new ApiError(500, 'Unable to delete the user profile.')
+  }
+
+  const { count: remainingProfiles, error: countError } = await adminDb
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+    .eq('auth_user_id', target.auth_user_id)
+
+  if (!countError && (remainingProfiles ?? 0) === 0) {
+    const { error: authDeleteError } = await adminDb.auth.admin.deleteUser(
+      target.auth_user_id,
+    )
+    if (
+      authDeleteError &&
+      !authDeleteError.message.toLowerCase().includes('not found')
+    ) {
+      throw new ApiError(500, 'Profile deleted, but unable to remove authentication account.')
+    }
+  }
+
+  return { deleted: true, id: userId }
+}
+
 async function handleApiRequest(
   request: NextRequest,
   context: Context,
@@ -1594,8 +1655,8 @@ async function handleApiRequest(
     const { data, error } = await supabase
       .from('profiles')
       .select(PROFILE_COLUMNS)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
     if (error) throw new ApiError(500, 'Unable to load users.')
     return json((data ?? []).map((row) => mapProfile(row as Record<string, unknown>)))
   }
@@ -1608,6 +1669,11 @@ async function handleApiRequest(
   if (resource === 'admin' && sub === 'users' && subId && isUuid(subId) && request.method === 'PATCH') {
     const admin = await requireRole(supabase, request, 'admin')
     return json(await adminUpdateUser(supabase, admin, subId, body))
+  }
+
+  if (resource === 'admin' && sub === 'users' && subId && isUuid(subId) && request.method === 'DELETE') {
+    const admin = await requireRole(supabase, request, 'admin')
+    return json(await adminDeleteUser(supabase, admin, subId))
   }
 
   if (resource === 'admin' && sub === 'stats' && request.method === 'GET') {

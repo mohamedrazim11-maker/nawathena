@@ -1,7 +1,7 @@
 import { useLanguage } from '../i18n/useLanguage'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { AlertCircle, ArrowLeft, CheckCircle2, Pencil, UserPlus, Users } from 'lucide-react'
+import { AlertCircle, ArrowLeft, CheckCircle2, Pencil, Trash2, UserPlus, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/authContextValue'
 import { extractApiErrorMessage } from '../services/api'
@@ -27,6 +27,7 @@ export function AdminUsersPage() {
   const [editingUser, setEditingUser] = useState<User | null>(null)
   const [profileDraft, setProfileDraft] = useState<AdminUserUpdatePayload>({})
   const [isSavingProfile, setIsSavingProfile] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -59,7 +60,7 @@ export function AdminUsersPage() {
         password,
         role,
       })
-      setUsers((prev) => [created, ...prev])
+      setUsers((prev) => [...prev, created])
       setSuccess(`Created ${created.role} account for ${created.email}.`)
       setFullName('')
       setEmail('')
@@ -93,6 +94,29 @@ export function AdminUsersPage() {
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)))
     } catch (err) {
       setError(extractApiErrorMessage(err, t('Failed to update verification status.')))
+    }
+  }
+
+  const handleDeleteUser = async (target: User) => {
+    const confirmed = window.confirm(
+      `Permanently delete ${target.full_name} (${target.email}) from the system and database? This action cannot be undone.`,
+    )
+    if (!confirmed) return
+
+    setError(null)
+    setSuccess(null)
+    setDeletingId(target.id)
+    try {
+      await engagementService.adminDeleteUser(target.id)
+      setUsers((prev) => prev.filter((u) => u.id !== target.id))
+      if (editingUser?.id === target.id) {
+        setEditingUser(null)
+      }
+      setSuccess(`Deleted ${target.email} from the system and database.`)
+    } catch (err) {
+      setError(extractApiErrorMessage(err, t('Failed to delete user.')))
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -322,13 +346,25 @@ export function AdminUsersPage() {
                             {entry.is_verified ? t('Unverify') : t('Verify')}
                           </button>
                           {entry.id !== currentAdmin?.id && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => handleToggleActive(entry)}
-                            >
-                              {entry.is_active ? t('Deactivate') : t('Activate')}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => handleToggleActive(entry)}
+                                disabled={deletingId === entry.id}
+                              >
+                                {entry.is_active ? t('Deactivate') : t('Activate')}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                onClick={() => void handleDeleteUser(entry)}
+                                disabled={deletingId === entry.id}
+                              >
+                                <Trash2 size={14} />
+                                {t(deletingId === entry.id ? 'Deleting...' : 'Delete')}
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
