@@ -41,7 +41,6 @@ export function PropertyFormPage() {
   const [accommodationType, setAccommodationType] =
     useState<AccommodationType>('student_boarding')
   const [monthlyRent, setMonthlyRent] = useState('')
-  const [securityDeposit, setSecurityDeposit] = useState('')
   const [createdPropertyId, setCreatedPropertyId] = useState<string | null>(null)
   const [publishedPropertyId, setPublishedPropertyId] = useState<string | null>(null)
   const effectivePropertyId = id ?? createdPropertyId
@@ -84,9 +83,6 @@ export function PropertyFormPage() {
         setTitle(prop.title)
         setAccommodationType(prop.accommodation_type)
         setMonthlyRent(String(prop.monthly_rent))
-        setSecurityDeposit(
-          prop.security_deposit !== null ? String(prop.security_deposit) : '',
-        )
         setDistrict(prop.district)
         setTown(prop.town)
         setAddress(prop.address)
@@ -126,7 +122,7 @@ export function PropertyFormPage() {
   const handleDistrictChange = (selectedDistrict: string) => {
     setDistrict(selectedDistrict)
     const cities = SRI_LANKA_DISTRICT_CITIES[selectedDistrict] || []
-    setTown(cities[0] || '')
+    setTown(cities[0] || selectedDistrict)
     const coords = SRI_LANKA_DISTRICT_COORDS[selectedDistrict]
     if (coords && !isEditMode) {
       setLatitude(String(coords.latitude))
@@ -192,9 +188,9 @@ export function PropertyFormPage() {
       description: description.trim() || null,
       accommodation_type: accommodationType,
       monthly_rent: parsedRent,
-      security_deposit: securityDeposit.trim() ? Number(securityDeposit) : null,
+      security_deposit: null,
       district: district.trim(),
-      town: town.trim(),
+      town: (town || district).trim(),
       address: address.trim(),
       latitude: parsedLat,
       longitude: parsedLng,
@@ -449,53 +445,22 @@ export function PropertyFormPage() {
                   required
                 />
               </div>
-
-              <div className="field-group">
-                <label htmlFor="prop-deposit">{t("Security deposit (LKR, optional)")}</label>
-                <input
-                  id="prop-deposit"
-                  className="form-control"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  placeholder={t("e.g., 22000")}
-                  value={securityDeposit}
-                  onChange={(e) => setSecurityDeposit(e.target.value)}
-                />
-              </div>
             </div>
 
-            <div className="field-row">
-              <div className="field-group">
-                <label htmlFor="prop-district">{t("District")}</label>
-                <select
-                  id="prop-district"
-                  className="form-control"
-                  value={district}
-                  onChange={(e) => handleDistrictChange(e.target.value)}
-                >
-                  {Object.keys(SRI_LANKA_DISTRICT_CITIES).map((districtName) => (
-                    <option key={districtName} value={districtName}>
-                      {districtName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="prop-town">{t("City / Town")}</label>
-                <select
-                  id="prop-town"
-                  className="form-control"
-                  value={town}
-                  onChange={(e) => setTown(e.target.value)}
-                  required
-                >
-                  {(SRI_LANKA_DISTRICT_CITIES[district] || []).map((city) => (
-                    <option key={city} value={city}>{city}</option>
-                  ))}
-                </select>
-              </div>
+            <div className="field-group">
+              <label htmlFor="prop-district">{t("District")}</label>
+              <select
+                id="prop-district"
+                className="form-control"
+                value={district}
+                onChange={(e) => handleDistrictChange(e.target.value)}
+              >
+                {Object.keys(SRI_LANKA_DISTRICT_CITIES).map((districtName) => (
+                  <option key={districtName} value={districtName}>
+                    {districtName}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="field-group">
